@@ -157,13 +157,20 @@ function ProductsPageContent() {
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        setProducts(data.items);
-        setTotal(data.total);
+        const items = Array.isArray(data) ? data : (data?.items ?? []);
+        const totalCount = Array.isArray(data)
+          ? data.length
+          : typeof data?.total === "number"
+            ? data.total
+            : items.length;
+        setProducts(items);
+        setTotal(totalCount);
         clearNetworkError();
       } catch (err: unknown) {
         if (controller.signal.aborted || isAbortError(err)) return;
         if (isNetworkError(err)) {
           reportNetworkError(err);
+          setFetchError("Unable to connect to the server. Please check your network or API connection.");
           return;
         }
         setFetchError(err instanceof Error ? err.message : "Failed to load products.");
