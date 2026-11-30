@@ -134,84 +134,108 @@ export default function ShopCartPage() {
 
       {/* Items list */}
       <ul className="space-y-3">
-        {items.map((item) => (
-          <li
-            key={item.productId}
-            className="flex gap-3 rounded-2xl border border-border bg-card p-3 shadow-2xs"
-          >
-            <div className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-muted border border-border/40">
-              <Image
-                src={item.image}
-                alt={item.name}
-                fill
-                className="object-cover"
-                sizes="80px"
-              />
-            </div>
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground line-clamp-1">
-                    {item.name}
-                  </p>
-                  <ShopPrice item={item} />
-                  <p className="text-[10px] text-muted-foreground mt-0.5">
-                    Line total:{" "}
-                    <Money
-                      amount={shopSalePrice(item) * item.quantity}
-                      size="xs"
-                      className="font-medium text-foreground"
-                    />
-                  </p>
+        {items.map((item) => {
+          const itemKey = `${item.productId}-${item.variantId || "base"}`;
+          return (
+            <li
+              key={itemKey}
+              className="flex gap-3 rounded-2xl border border-border bg-card p-3 shadow-2xs"
+            >
+              <div className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-muted border border-border/40">
+                <Image
+                  src={item.image}
+                  alt={item.name}
+                  fill
+                  className="object-cover"
+                  sizes="80px"
+                />
+              </div>
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground line-clamp-1">
+                      {item.name}
+                    </p>
+                    {item.variantLabel && (
+                      <div className="mt-0.5 flex items-center gap-1">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-secondary/80 px-1.5 py-0.5 text-[10px] font-medium text-secondary-foreground">
+                          {item.colorHex && (
+                            <span
+                              className="size-2 rounded-full border border-black/10 shrink-0"
+                              style={{ backgroundColor: item.colorHex }}
+                            />
+                          )}
+                          {item.variantLabel}
+                        </span>
+                      </div>
+                    )}
+                    <ShopPrice item={item} />
+                    <p className="text-[10px] text-muted-foreground mt-0.5">
+                      Line total:{" "}
+                      <Money
+                        amount={shopSalePrice(item) * item.quantity}
+                        size="xs"
+                        className="font-medium text-foreground"
+                      />
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors cursor-pointer"
+                    aria-label={`Remove ${item.name}`}
+                    onClick={() => removeItem(item.productId, item.variantId)}
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="shrink-0 rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors cursor-pointer"
-                  aria-label={`Remove ${item.name}`}
-                  onClick={() => removeItem(item.productId)}
-                >
-                  <Trash2 className="size-4" />
-                </button>
-              </div>
 
-              {/* Quantity stepper */}
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="outline"
-                  className="size-7 rounded-lg"
-                  disabled={item.quantity <= 6}
-                  onClick={() =>
-                    setQuantity(item.productId, item.quantity - 1)
-                  }
-                  aria-label="Decrease quantity"
-                >
-                  <Minus className="size-3" />
-                </Button>
-                <span className="w-6 text-center text-xs font-semibold text-foreground">
-                  {item.quantity}
-                </span>
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="outline"
-                  className="size-7 rounded-lg"
-                  disabled={item.quantity >= item.stock}
-                  onClick={() =>
-                    setQuantity(item.productId, item.quantity + 1)
-                  }
-                  aria-label="Increase quantity"
-                >
-                  <Plus className="size-3" />
-                </Button>
-                <span className="text-[10px] text-muted-foreground ml-1">
-                  (min. 6)
-                </span>
+                {/* Quantity stepper */}
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="outline"
+                    className="size-7 rounded-lg"
+                    disabled={item.quantity <= 6}
+                    onClick={() =>
+                      setQuantity(
+                        item.productId,
+                        item.quantity - 1,
+                        item.variantId,
+                      )
+                    }
+                    aria-label="Decrease quantity"
+                  >
+                    <Minus className="size-3" />
+                  </Button>
+                  <span className="w-6 text-center text-xs font-semibold text-foreground">
+                    {item.quantity}
+                  </span>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="outline"
+                    className="size-7 rounded-lg"
+                    disabled={item.quantity >= item.stock}
+                    onClick={() =>
+                      setQuantity(
+                        item.productId,
+                        item.quantity + 1,
+                        item.variantId,
+                      )
+                    }
+                    aria-label="Increase quantity"
+                  >
+                    <Plus className="size-3" />
+                  </Button>
+                  <span className="text-[10px] text-muted-foreground ml-1">
+                    (min. 6)
+                  </span>
+                </div>
               </div>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
 
       {/* Checkout Form Card */}
@@ -222,7 +246,8 @@ export default function ShopCartPage() {
         <ShopCheckoutForm
           lines={items.map((item) => ({
             productId: item.productId,
-            name: item.name,
+            variantId: item.variantId || undefined,
+            name: item.variantLabel ? `${item.name} (${item.variantLabel})` : item.name,
             quantity: item.quantity,
             price: item.price,
             discountPercent: item.discountPercent,

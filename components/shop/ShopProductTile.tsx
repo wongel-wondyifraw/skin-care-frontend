@@ -10,6 +10,17 @@ import { ShopPrice, ShopSaleBadge } from "@/components/shop/ShopPrice";
 import { activeDiscountPercent } from "@/lib/shop-pricing";
 import { flyImageToCart } from "@/lib/fly-to-cart";
 
+export type ShopProductVariant = {
+  id: string;
+  label: string;
+  variantType: 'color' | 'size' | 'shade' | 'scent' | 'type' | 'custom';
+  colorHex?: string | null;
+  image?: string | null;
+  priceAdjustment: number;
+  stock: number;
+  sortOrder: number;
+};
+
 export type ShopProduct = {
   id: string;
   name: string;
@@ -23,6 +34,8 @@ export type ShopProduct = {
   price: number;
   discountPercent?: number;
   discountEndsAt?: string | null;
+  hasVariants?: boolean;
+  variants?: ShopProductVariant[];
 };
 
 function skinLabels(prod: ShopProduct) {
@@ -90,6 +103,31 @@ function ShopProductTileComponent({
         >
           {prod.name}
         </Link>
+        {prod.variants && prod.variants.length > 0 && (
+          <div className="flex items-center gap-1 py-0.5" title={`${prod.variants.length} variant options`}>
+            {prod.variants.slice(0, 5).map((v) =>
+              v.colorHex ? (
+                <span
+                  key={v.id}
+                  className="size-2.5 rounded-full border border-black/15 dark:border-white/20 shrink-0"
+                  style={{ backgroundColor: v.colorHex }}
+                />
+              ) : (
+                <span
+                  key={v.id}
+                  className="rounded bg-muted px-1 py-0.5 text-[9px] text-muted-foreground leading-none"
+                >
+                  {v.label}
+                </span>
+              ),
+            )}
+            {prod.variants.length > 5 && (
+              <span className="text-[9px] text-muted-foreground">
+                +{prod.variants.length - 5}
+              </span>
+            )}
+          </div>
+        )}
         <p className="text-[10px] text-muted-foreground line-clamp-1">
           {[prod.category?.name, "MOQ: 6 units"].filter(Boolean).join(" · ")}
         </p>

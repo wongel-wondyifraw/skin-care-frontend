@@ -53,12 +53,31 @@ export function ProductTable({
                   <ProductImagePreview src={prod.image} alt={prod.name} size="sm" />
                 </TableCell>
                 <TableCell className="font-medium">
-                  <Link
-                    href={`/admin/products/${prod.id}`}
-                    className="text-foreground no-underline hover:text-primary hover:underline underline-offset-2"
-                  >
-                    {prod.name}
-                  </Link>
+                  <div>
+                    <Link
+                      href={`/admin/products/${prod.id}`}
+                      className="text-foreground no-underline hover:text-primary hover:underline underline-offset-2"
+                    >
+                      {prod.name}
+                    </Link>
+                    {prod.hasVariants && prod.variants && prod.variants.length > 0 && (
+                      <div className="flex items-center gap-1 mt-0.5">
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground font-medium">
+                          {prod.variants.length} variants
+                        </span>
+                        {prod.variants.slice(0, 3).map((v) =>
+                          v.colorHex ? (
+                            <span
+                              key={v.id}
+                              className="size-2 rounded-full border border-black/15 shrink-0"
+                              style={{ backgroundColor: v.colorHex }}
+                              title={v.label}
+                            />
+                          ) : null,
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </TableCell>
                 <TableCell className="text-muted-foreground">
                   {prod.brand?.trim() || <em className="opacity-50">—</em>}

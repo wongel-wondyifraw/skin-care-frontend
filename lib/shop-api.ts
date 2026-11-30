@@ -66,6 +66,8 @@ export type ShopOrder = {
   balanceVerifiedAt?: string | null;
   verifyEtStatus?: string | null;
   verifyEtRequestId?: string | null;
+  variantId?: string | null;
+  variantLabel?: string | null;
   createdAt: string;
   product?: {
     id: string;
@@ -191,7 +193,7 @@ export async function shopFetchMe() {
 }
 
 export async function shopCreateOrders(body: {
-  items: { productId: string; quantity: number }[];
+  items: { productId: string; variantId?: string | null; quantity: number }[];
   deliveryAddress?: string;
   deliveryLat?: number;
   deliveryLon?: number;
@@ -245,12 +247,12 @@ export async function shopCancelOrder(orderId: string) {
 export async function shopFetchCart() {
   return shopFetch<{
     customerId: string;
-    items: { productId: string; quantity: number }[];
+    items: { productId: string; variantId?: string | null; quantity: number }[];
   }>("/shop/cart");
 }
 
 export async function shopSyncCart(
-  items: { productId: string; quantity: number }[],
+  items: { productId: string; variantId?: string | null; quantity: number }[],
 ) {
   return shopFetch("/shop/cart", {
     method: "PUT",

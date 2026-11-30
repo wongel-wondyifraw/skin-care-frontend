@@ -22,6 +22,10 @@ const CART_UPDATED_KEY = "shopCartUpdatedAt";
 
 export type CartItem = {
   productId: string;
+  variantId?: string | null;
+  variantLabel?: string | null;
+  variantType?: string | null;
+  colorHex?: string | null;
   name: string;
   brand?: string | null;
   image: string;
@@ -37,8 +41,8 @@ type ShopCartState = {
   itemCount: number;
   subtotal: number;
   addItem: (item: Omit<CartItem, "quantity">, quantity?: number) => void;
-  setQuantity: (productId: string, quantity: number) => void;
-  removeItem: (productId: string) => void;
+  setQuantity: (productId: string, quantity: number, variantId?: string | null) => void;
+  removeItem: (productId: string, variantId?: string | null) => void;
   clear: () => void;
 };
 
@@ -123,6 +127,7 @@ export function ShopCartProvider({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => {
       const payload = items.map((i) => ({
         productId: i.productId,
+        variantId: i.variantId || undefined,
         quantity: i.quantity,
       }));
       shopSyncCart(payload).catch(() => {
@@ -137,11 +142,17 @@ export function ShopCartProvider({ children }: { children: ReactNode }) {
     (item: Omit<CartItem, "quantity">, quantity = 6) => {
       const qty = Math.max(6, Math.floor(quantity));
       setItems((prev) => {
-        const existing = prev.find((p) => p.productId === item.productId);
+        const itemVariant = item.variantId ?? null;
+        const existing = prev.find(
+          (p) =>
+            p.productId === item.productId &&
+            (p.variantId ?? null) === itemVariant,
+        );
         if (existing) {
           const nextQty = Math.min(item.stock, existing.quantity + qty);
           return prev.map((p) =>
-            p.productId === item.productId
+            p.productId === item.productId &&
+            (p.variantId ?? null) === itemVariant
               ? { ...p, ...item, quantity: nextQty }
               : p,
           );
@@ -158,22 +169,46 @@ export function ShopCartProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const setQuantity = useCallback((productId: string, quantity: number) => {
-    const qty = Math.floor(quantity);
-    setItems((prev) => {
-      if (qty <= 0) return prev.filter((p) => p.productId !== productId);
-      const wholesaleQty = Math.max(6, qty);
-      return prev.map((p) =>
-        p.productId === productId
-          ? { ...p, quantity: Math.min(p.stock, wholesaleQty) }
-          : p,
-      );
-    });
-  }, []);
+  const setQuantity = useCallback(
+    (productId: string, quantity: number, variantId?: string | null) => {
+      const qty = Math.floor(quantity);
+      const targetVariant = variantId ?? null;
+      setItems((prev) => {
+        if (qty <= 0) {
+          return prev.filter(
+            (p) =>
+              !(
+                p.productId === productId &&
+                (p.variantId ?? null) === targetVariant
+              ),
+          );
+        }
+        const wholesaleQty = Math.max(6, qty);
+        return prev.map((p) =>
+          p.productId === productId && (p.variantId ?? null) === targetVariant
+            ? { ...p, quantity: Math.min(p.stock, wholesaleQty) }
+            : p,
+        );
+      });
+    },
+    [],
+  );
 
-  const removeItem = useCallback((productId: string) => {
-    setItems((prev) => prev.filter((p) => p.productId !== productId));
-  }, []);
+  const removeItem = useCallback(
+    (productId: string, variantId?: string | null) => {
+      const targetVariant = variantId ?? null;
+      setItems((prev) =>
+        prev.filter(
+          (p) =>
+            !(
+              p.productId === productId &&
+              (p.variantId ?? null) === targetVariant
+            ),
+        ),
+      );
+    },
+    [],
+  );
 
   const clear = useCallback(() => {
     setItems([]);

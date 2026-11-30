@@ -71,6 +71,7 @@ const LocationPinMap = dynamic(
 
 type CheckoutLine = {
   productId: string;
+  variantId?: string | null;
   name: string;
   quantity: number;
   price: number;
@@ -405,6 +406,7 @@ export function ShopCheckoutForm({
       const orders = await shopCreateOrders({
         items: lines.map((line) => ({
           productId: line.productId,
+          variantId: line.variantId || undefined,
           quantity: line.quantity,
         })),
         deliveryAddress:

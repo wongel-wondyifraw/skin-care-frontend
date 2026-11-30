@@ -27,6 +27,15 @@ import { Money } from "@/components/Money";
 
 type Category = { id: string; name: string };
 type SkinType = { id: string; name: string };
+type Variant = {
+  id: string;
+  label: string;
+  variantType: string;
+  colorHex?: string | null;
+  image?: string | null;
+  priceAdjustment: number;
+  stock: number;
+};
 type Product = {
   id: string;
   name: string;
@@ -40,6 +49,8 @@ type Product = {
   skinTypes?: SkinType[];
   stock: number;
   price: number;
+  hasVariants?: boolean;
+  variants?: Variant[];
   createdAt: string;
 };
 
@@ -234,6 +245,43 @@ export default function ProductDetailPage() {
                   ))}
                 </div>
               </InfoRow>
+              {product.variants && product.variants.length > 0 && (
+                <InfoRow icon={Layers} label="Variants">
+                  <div className="flex flex-col gap-1.5 mt-1">
+                    {product.variants.map((v) => (
+                      <div
+                        key={v.id}
+                        className="flex items-center justify-between rounded-md border border-border/70 bg-muted/30 px-2.5 py-1 text-xs"
+                      >
+                        <div className="flex items-center gap-2">
+                          {v.colorHex && (
+                            <span
+                              className="size-3 rounded-full border border-black/10 shrink-0"
+                              style={{ backgroundColor: v.colorHex }}
+                            />
+                          )}
+                          <span className="font-medium text-foreground">{v.label}</span>
+                          <span className="text-[10px] text-muted-foreground uppercase">
+                            ({v.variantType})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px]">
+                          {v.priceAdjustment !== 0 && (
+                            <span className="text-muted-foreground">
+                              {v.priceAdjustment > 0
+                                ? `+${v.priceAdjustment} ETB`
+                                : `${v.priceAdjustment} ETB`}
+                            </span>
+                          )}
+                          <Badge variant="outline" className="text-[10px] h-4">
+                            {v.stock} units
+                          </Badge>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </InfoRow>
+              )}
               <InfoRow icon={Calendar} label="Added">
                 {formatDateTime(product.createdAt)}
               </InfoRow>

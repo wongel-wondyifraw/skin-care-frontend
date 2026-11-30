@@ -8,6 +8,26 @@ export interface SkinType {
   name: string;
 }
 
+export type VariantType =
+  | "color"
+  | "size"
+  | "shade"
+  | "scent"
+  | "type"
+  | "custom";
+
+export interface ProductVariant {
+  id: string;
+  label: string;
+  variantType: VariantType;
+  colorHex?: string | null;
+  image?: string | null;
+  assetId?: string | null;
+  priceAdjustment: number;
+  stock: number;
+  sortOrder: number;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -24,12 +44,25 @@ export interface Product {
   price: number;
   discountPercent?: number;
   discountEndsAt?: string | null;
+  hasVariants?: boolean;
+  variants?: ProductVariant[];
   createdAt: string;
 }
 
 export type StockFilter = "all" | "in_stock" | "low_stock" | "out_of_stock";
 export type ViewMode = "table" | "tiles";
 export type SortMode = "name" | "recent";
+
+export type VariantFormItem = {
+  id?: string;
+  label: string;
+  variantType: VariantType;
+  colorHex: string;
+  image: string | null;
+  imageFile: File | null;
+  priceAdjustment: string;
+  stock: string;
+};
 
 export type ProductForm = {
   name: string;
@@ -39,6 +72,8 @@ export type ProductForm = {
   skinTypeIds: string[];
   stock: string;
   price: string;
+  hasVariants: boolean;
+  variants: VariantFormItem[];
 };
 
 export const VIEW_MODE_KEY = "productsViewMode";
@@ -52,6 +87,8 @@ export function emptyForm(): ProductForm {
     skinTypeIds: [],
     stock: "0",
     price: "",
+    hasVariants: false,
+    variants: [],
   };
 }
 

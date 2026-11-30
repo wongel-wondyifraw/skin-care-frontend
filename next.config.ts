@@ -19,6 +19,18 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "res.cloudinary.com",
       },
+      {
+        protocol: "http",
+        hostname: "localhost",
+      },
+      {
+        protocol: "http",
+        hostname: "127.0.0.1",
+      },
+      {
+        protocol: "https",
+        hostname: "**",
+      },
     ],
   },
   async rewrites() {
@@ -28,6 +40,26 @@ const nextConfig: NextConfig = {
       {
         source: "/api/:path*",
         destination: `${target}/api/:path*`,
+      },
+      {
+        source: "/uploads/:path*",
+        destination: `${target}/uploads/:path*`,
+      },
+      {
+        source: "/products/:path*",
+        destination: `${target}/products/:path*`,
+      },
+      {
+        source: "/recipient/:path*",
+        destination: `${target}/recipient/:path*`,
+      },
+      {
+        source: "/receipts/:path*",
+        destination: `${target}/receipts/:path*`,
+      },
+      {
+        source: "/face/:path*",
+        destination: `${target}/face/:path*`,
       },
     ];
   },

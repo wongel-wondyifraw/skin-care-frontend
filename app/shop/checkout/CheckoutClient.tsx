@@ -14,6 +14,7 @@ import { shopFetchCached, ShopApiError } from "@/lib/shop-api";
 export default function CheckoutClient() {
   const searchParams = useSearchParams();
   const productId = searchParams.get("productId") ?? "";
+  const variantId = searchParams.get("variantId") ?? "";
   const qtyParam = Number(searchParams.get("qty") ?? "6");
   const quantity =
     Number.isFinite(qtyParam) && qtyParam >= 6 ? Math.floor(qtyParam) : 6;
@@ -115,7 +116,16 @@ export default function CheckoutClient() {
     );
   }
 
-  const qty = Math.min(quantity, product.stock);
+  const matchedVariant = variantId
+    ? product.variants?.find((v) => v.id === variantId) ?? null
+    : null;
+  const effectivePrice =
+    (Number(product.price) || 0) +
+    (matchedVariant ? Number(matchedVariant.priceAdjustment) || 0 : 0);
+  const effectiveStock = matchedVariant
+    ? matchedVariant.stock
+    : product.stock;
+  const qty = Math.min(quantity, effectiveStock);
 
   return (
     <div className="mx-auto w-full max-w-lg space-y-4">
@@ -132,9 +142,12 @@ export default function CheckoutClient() {
           lines={[
             {
               productId: product.id,
-              name: product.name,
+              variantId: matchedVariant?.id ?? undefined,
+              name: matchedVariant
+                ? `${product.name} (${matchedVariant.label})`
+                : product.name,
               quantity: qty,
-              price: Number(product.price) || 0,
+              price: effectivePrice,
               discountPercent: Number(product.discountPercent) || 0,
               discountEndsAt: product.discountEndsAt ?? null,
             },

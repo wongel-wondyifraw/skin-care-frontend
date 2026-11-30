@@ -78,6 +78,7 @@ function ProductsPageContent() {
 
   const [restockTarget, setRestockTarget] = useState<Product | null>(null);
   const [restockQty, setRestockQty] = useState("10");
+  const [restockVariantId, setRestockVariantId] = useState("");
   const [restockBusy, setRestockBusy] = useState(false);
   const [restockError, setRestockError] = useState<string | null>(null);
 
@@ -295,10 +296,49 @@ function ProductsPageContent() {
       return;
     }
 
+    if (form.hasVariants) {
+      if (!form.variants.length) {
+        setFormError("Add at least one variant or uncheck variants.");
+        return;
+      }
+      for (const v of form.variants) {
+        if (!v.label.trim()) {
+          setFormError("All variants must have a label.");
+          return;
+        }
+      }
+    }
+
     setBusy(true);
     setFormError(null);
     try {
       const up = await uploadImage(imageFile);
+
+      let variantsPayload = undefined;
+      if (form.hasVariants && form.variants.length > 0) {
+        variantsPayload = await Promise.all(
+          form.variants.map(async (v, idx) => {
+            let variantUrl = v.image;
+            let variantAssetId = null;
+            if (v.imageFile) {
+              const vUp = await uploadImage(v.imageFile);
+              variantUrl = vUp.url;
+              variantAssetId = vUp.assetId;
+            }
+            return {
+              label: v.label.trim(),
+              variantType: v.variantType,
+              colorHex: v.colorHex ? v.colorHex.trim() : null,
+              image: variantUrl,
+              assetId: variantAssetId,
+              priceAdjustment: parseFloat(v.priceAdjustment) || 0,
+              stock: Math.max(0, parseInt(v.stock, 10) || 0),
+              sortOrder: idx,
+            };
+          }),
+        );
+      }
+
       await apiFetch<Product>("/products", {
         method: "POST",
         toastOnError: false,
@@ -310,8 +350,10 @@ function ProductsPageContent() {
           assetId: up.assetId,
           categoryId: form.categoryId || undefined,
           skinTypeIds: form.skinTypeIds,
-          stock: parseInt(form.stock, 10) || 0,
+          stock: form.hasVariants ? undefined : parseInt(form.stock, 10) || 0,
           price: parseFloat(form.price) || 0,
+          hasVariants: form.hasVariants,
+          variants: variantsPayload,
         }),
       });
       invalidateApiCache("/dashboard-summary");
@@ -335,6 +377,7 @@ function ProductsPageContent() {
   const openRestock = useCallback((prod: Product) => {
     setRestockTarget(prod);
     setRestockQty("10");
+    setRestockVariantId(prod.variants?.[0]?.id ?? "");
     setRestockError(null);
   }, []);
 
@@ -352,7 +395,10 @@ function ProductsPageContent() {
       await apiFetch<Product>(`/products/${restockTarget.id}/restock`, {
         method: "PATCH",
         toastOnError: false,
-        body: JSON.stringify({ quantity: qty }),
+        body: JSON.stringify({
+          quantity: qty,
+          variantId: restockVariantId || undefined,
+        }),
       });
       invalidateApiCache("/products");
       invalidateApiCache("/dashboard-summary");
@@ -374,6 +420,9 @@ function ProductsPageContent() {
         : prod.skinTypeId
           ? [prod.skinTypeId]
           : [];
+      const hasProdVariants = Boolean(
+        prod.hasVariants || (prod.variants && prod.variants.length > 0),
+      );
       setEditTarget(prod);
       setEditForm({
         name: prod.name,
@@ -383,6 +432,17 @@ function ProductsPageContent() {
         price: String(prod.price ?? ""),
         categoryId: prod.categoryId || categories[0]?.id || "",
         skinTypeIds: skinIds,
+        hasVariants: hasProdVariants,
+        variants: (prod.variants ?? []).map((v) => ({
+          id: v.id,
+          label: v.label,
+          variantType: v.variantType ?? "custom",
+          colorHex: v.colorHex ?? "",
+          image: v.image ?? null,
+          imageFile: null,
+          priceAdjustment: String(v.priceAdjustment ?? 0),
+          stock: String(v.stock ?? 0),
+        })),
       });
       setEditImageFile(null);
       setEditImagePreview((prev) => {
@@ -417,6 +477,20 @@ function ProductsPageContent() {
       setEditError("Name is required.");
       return;
     }
+
+    if (editForm.hasVariants) {
+      if (!editForm.variants.length) {
+        setEditError("Add at least one variant or uncheck variants.");
+        return;
+      }
+      for (const v of editForm.variants) {
+        if (!v.label.trim()) {
+          setEditError("All variants must have a label.");
+          return;
+        }
+      }
+    }
+
     setEditBusy(true);
     setEditError(null);
     try {
@@ -427,6 +501,33 @@ function ProductsPageContent() {
         imageUrl = up.url;
         assetId = up.assetId;
       }
+
+      let variantsPayload = undefined;
+      if (editForm.hasVariants) {
+        variantsPayload = await Promise.all(
+          editForm.variants.map(async (v, idx) => {
+            let variantUrl = v.image;
+            let variantAssetId = null;
+            if (v.imageFile) {
+              const vUp = await uploadImage(v.imageFile);
+              variantUrl = vUp.url;
+              variantAssetId = vUp.assetId;
+            }
+            return {
+              id: v.id,
+              label: v.label.trim(),
+              variantType: v.variantType,
+              colorHex: v.colorHex ? v.colorHex.trim() : null,
+              image: variantUrl,
+              assetId: variantAssetId,
+              priceAdjustment: parseFloat(v.priceAdjustment) || 0,
+              stock: Math.max(0, parseInt(v.stock, 10) || 0),
+              sortOrder: idx,
+            };
+          }),
+        );
+      }
+
       await apiFetch<Product>(`/products/${editTarget.id}`, {
         method: "PATCH",
         body: JSON.stringify({
@@ -435,10 +536,14 @@ function ProductsPageContent() {
           description: editForm.description.trim() || undefined,
           image: imageUrl,
           assetId,
-          stock: parseInt(editForm.stock, 10) || 0,
+          stock: editForm.hasVariants
+            ? undefined
+            : parseInt(editForm.stock, 10) || 0,
           price: parseFloat(editForm.price) || 0,
           categoryId: editForm.categoryId || undefined,
           skinTypeIds: editForm.skinTypeIds,
+          hasVariants: editForm.hasVariants,
+          variants: variantsPayload,
         }),
       });
       invalidateApiCache("/products");
@@ -758,6 +863,8 @@ function ProductsPageContent() {
         onCloseRestock={() => setRestockTarget(null)}
         restockQty={restockQty}
         onRestockQtyChange={setRestockQty}
+        restockVariantId={restockVariantId}
+        onRestockVariantChange={setRestockVariantId}
         restockError={restockError}
         restockBusy={restockBusy}
         onRestock={handleRestock}

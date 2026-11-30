@@ -12,7 +12,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import type { Dispatch, FormEvent, SetStateAction } from "react";
-import type { Product, ProductForm, SkinType } from "./types";
+import type { Product, ProductForm, SkinType, VariantFormItem, VariantType } from "./types";
 
 type SelectOption = { value: string; label: string };
 
@@ -136,17 +136,37 @@ function ProductFormFields({
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-stock`}>Stock</Label>
+          <Label htmlFor={`${idPrefix}-stock`}>
+            Stock{" "}
+            {form.hasVariants && (
+              <span className="font-normal text-muted-foreground">
+                (auto-summed)
+              </span>
+            )}
+          </Label>
           <Input
             id={`${idPrefix}-stock`}
             type="number"
             min="0"
-            value={form.stock}
+            disabled={form.hasVariants}
+            value={
+              form.hasVariants
+                ? String(
+                    form.variants.reduce(
+                      (sum, v) => sum + (parseInt(v.stock, 10) || 0),
+                      0,
+                    ),
+                  )
+                : form.stock
+            }
             onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
+            className={form.hasVariants ? "bg-muted/50 cursor-not-allowed" : ""}
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-price`}>Price (ETB)</Label>
+          <Label htmlFor={`${idPrefix}-price`}>
+            {form.hasVariants ? "Base Price (ETB)" : "Price (ETB)"}
+          </Label>
           <Input
             id={`${idPrefix}-price`}
             type="number"
@@ -210,6 +230,288 @@ function ProductFormFields({
           )}
         </div>
       </div>
+
+      <VariantSection idPrefix={idPrefix} form={form} setForm={setForm} />
+    </div>
+  );
+}
+
+function emptyVariant(): VariantFormItem {
+  return {
+    label: "",
+    variantType: "color",
+    colorHex: "",
+    image: null,
+    imageFile: null,
+    priceAdjustment: "0",
+    stock: "0",
+  };
+}
+
+function VariantSection({
+  idPrefix,
+  form,
+  setForm,
+}: {
+  idPrefix: string;
+  form: ProductForm;
+  setForm: Dispatch<SetStateAction<ProductForm>>;
+}) {
+  const variantTypeOptions = [
+    { value: "color", label: "🎨 Color" },
+    { value: "shade", label: "💄 Shade" },
+    { value: "size", label: "📏 Size" },
+    { value: "scent", label: "🌸 Scent" },
+    { value: "type", label: "📦 Type" },
+    { value: "custom", label: "✏️ Custom" },
+  ];
+
+  function addVariant() {
+    if (form.variants.length >= 6) return;
+    setForm((f) => ({
+      ...f,
+      variants: [...f.variants, emptyVariant()],
+    }));
+  }
+
+  function removeVariant(index: number) {
+    setForm((f) => ({
+      ...f,
+      variants: f.variants.filter((_, i) => i !== index),
+    }));
+  }
+
+  function updateVariant(index: number, patch: Partial<VariantFormItem>) {
+    setForm((f) => ({
+      ...f,
+      variants: f.variants.map((v, i) => (i === index ? { ...v, ...patch } : v)),
+    }));
+  }
+
+  const totalVariantStock = form.variants.reduce(
+    (sum, v) => sum + (parseInt(v.stock, 10) || 0),
+    0,
+  );
+
+  return (
+    <div className="space-y-3.5 border-t border-border pt-4 mt-2">
+      <div className="flex items-center justify-between">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            id={`${idPrefix}-hasVariants`}
+            type="checkbox"
+            checked={form.hasVariants}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              setForm((f) => ({
+                ...f,
+                hasVariants: checked,
+                variants:
+                  checked && f.variants.length === 0
+                    ? [emptyVariant()]
+                    : f.variants,
+                stock: checked
+                  ? String(
+                      (checked && f.variants.length === 0
+                        ? [emptyVariant()]
+                        : f.variants
+                      ).reduce(
+                        (sum, v) => sum + (parseInt(v.stock, 10) || 0),
+                        0,
+                      ),
+                    )
+                  : f.stock,
+              }));
+            }}
+            className="size-4 rounded border-border"
+          />
+          <span className="text-sm font-semibold text-foreground">
+            This product has variants
+          </span>
+        </label>
+        {form.hasVariants && (
+          <span className="text-xs text-muted-foreground font-medium">
+            {form.variants.length} of 6
+          </span>
+        )}
+      </div>
+
+      {form.hasVariants && (
+        <div className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Add colors, sizes, shades or scents (up to 6). Each variant tracks its own stock and price adjustment.
+          </p>
+
+          {form.variants.map((variant, index) => {
+            const isColorOrShade =
+              variant.variantType === "color" || variant.variantType === "shade";
+            return (
+              <div
+                key={index}
+                className="rounded-xl border border-border/80 bg-muted/20 p-3 space-y-2.5 relative transition-all"
+              >
+                <div className="flex items-center justify-between border-b border-border/40 pb-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Variant {index + 1}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => removeVariant(index)}
+                    className="text-xs text-destructive hover:underline cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <Label className="text-xs">
+                      Label <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      placeholder="e.g. Rose Pink or 100ml"
+                      value={variant.label}
+                      onChange={(e) =>
+                        updateVariant(index, { label: e.target.value })
+                      }
+                      className="h-8 text-xs"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Type</Label>
+                    <CustomSelect
+                      value={variant.variantType}
+                      onValueChange={(v) =>
+                        updateVariant(index, { variantType: v as VariantType })
+                      }
+                      options={variantTypeOptions}
+                    />
+                  </div>
+                </div>
+
+                {isColorOrShade && (
+                  <div className="flex items-center gap-2">
+                    <Label className="text-xs w-20 shrink-0">Color</Label>
+                    <input
+                      type="color"
+                      value={variant.colorHex || "#e8899e"}
+                      onChange={(e) =>
+                        updateVariant(index, { colorHex: e.target.value })
+                      }
+                      className="size-7 rounded border border-border cursor-pointer p-0.5"
+                    />
+                    <Input
+                      placeholder="#E8899E"
+                      value={variant.colorHex}
+                      onChange={(e) =>
+                        updateVariant(index, { colorHex: e.target.value })
+                      }
+                      className="h-8 w-28 text-xs font-mono"
+                    />
+                    <span className="text-[10px] text-muted-foreground">
+                      Swatch displayed in catalog & detail page
+                    </span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <Label className="text-xs">
+                      Price +/- (ETB)
+                    </Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      placeholder="0.00"
+                      value={variant.priceAdjustment}
+                      onChange={(e) =>
+                        updateVariant(index, {
+                          priceAdjustment: e.target.value,
+                        })
+                      }
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">
+                      Stock <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      placeholder="0"
+                      value={variant.stock}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateVariant(index, { stock: val });
+                      }}
+                      className="h-8 text-xs"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">
+                    Variant Photo{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (optional, swaps main image when picked)
+                    </span>
+                  </Label>
+                  <div className="flex items-center gap-2">
+                    {(variant.image || variant.imageFile) && (
+                      <div className="size-8 rounded border border-border overflow-hidden bg-muted relative shrink-0">
+                        {variant.imageFile ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={URL.createObjectURL(variant.imageFile)}
+                            alt="Preview"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : variant.image ? (
+                          <Image
+                            src={variant.image}
+                            alt={variant.label || "Variant"}
+                            fill
+                            className="object-cover"
+                            sizes="32px"
+                          />
+                        ) : null}
+                      </div>
+                    )}
+                    <Input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        updateVariant(index, { imageFile: file });
+                      }}
+                      className="h-8 text-xs max-w-[220px]"
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+          <div className="flex items-center justify-between pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={addVariant}
+              disabled={form.variants.length >= 6}
+              className="text-xs h-8"
+            >
+              + Add variant
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Total stock: <strong className="text-foreground">{totalVariantStock}</strong> units
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -239,6 +541,8 @@ export type ProductFormDialogsProps = {
   onCloseRestock: () => void;
   restockQty: string;
   onRestockQtyChange: (value: string) => void;
+  restockVariantId: string;
+  onRestockVariantChange: (value: string) => void;
   restockError: string | null;
   restockBusy: boolean;
   onRestock: (e: FormEvent) => void;
@@ -273,6 +577,8 @@ export function ProductFormDialogs({
   onCloseRestock,
   restockQty,
   onRestockQtyChange,
+  restockVariantId,
+  onRestockVariantChange,
   restockError,
   restockBusy,
   onRestock,
@@ -374,9 +680,50 @@ export function ProductFormDialogs({
           </DialogHeader>
           <form onSubmit={onRestock} className="flex flex-col gap-4">
             <p className="text-sm text-muted-foreground">
-              Current stock:{" "}
+              Current total stock:{" "}
               <span className="font-medium text-foreground">{restockTarget?.stock ?? 0}</span>
             </p>
+
+            {restockTarget?.hasVariants &&
+              restockTarget?.variants &&
+              restockTarget.variants.length > 0 && (
+                <div className="space-y-1.5">
+                  <Label>Select variant to restock</Label>
+                  <div className="flex flex-col gap-1.5 rounded-lg border border-border p-2 max-h-44 overflow-y-auto">
+                    {restockTarget.variants.map((v) => (
+                      <label
+                        key={v.id}
+                        className={`flex items-center justify-between rounded-md p-2 text-xs cursor-pointer border transition-colors ${
+                          restockVariantId === v.id
+                            ? "border-primary bg-primary/10 text-primary font-medium"
+                            : "border-border/60 hover:bg-muted/50"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="radio"
+                            name="restock-variant"
+                            checked={restockVariantId === v.id}
+                            onChange={() => onRestockVariantChange(v.id)}
+                            className="size-3.5"
+                          />
+                          {v.colorHex && (
+                            <span
+                              className="size-3 rounded-full border border-black/10 shrink-0"
+                              style={{ backgroundColor: v.colorHex }}
+                            />
+                          )}
+                          <span>{v.label}</span>
+                        </div>
+                        <span className="text-muted-foreground font-mono">
+                          {v.stock} in stock
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
             <div className="space-y-1.5">
               <Label htmlFor="restock-qty">Quantity to add</Label>
               <Input

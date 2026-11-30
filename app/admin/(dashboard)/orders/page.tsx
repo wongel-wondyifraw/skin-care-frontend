@@ -80,6 +80,8 @@ type Order = {
     id: string;
     name: string;
   } | null;
+  variantId?: string | null;
+  variantLabel?: string | null;
 };
 
 function lineTotal(order: Order) {
@@ -518,6 +520,11 @@ export default function OrdersPage() {
                         <div>
                           <p className="font-medium text-foreground">
                             {o.product?.name ?? "—"}
+                            {o.variantLabel && (
+                              <span className="ml-1 text-xs text-primary font-normal">
+                                ({o.variantLabel})
+                              </span>
+                            )}
                           </p>
                           <p className="text-xs text-muted-foreground">
                             Qty {o.quantity ?? 1} ·{" "}
@@ -609,6 +616,11 @@ export default function OrdersPage() {
                     <div className="min-w-0">
                       <p className="text-sm font-semibold truncate text-foreground">
                         {o.product?.name ?? "Product"}
+                        {o.variantLabel && (
+                          <span className="ml-1 text-xs text-primary font-normal">
+                            ({o.variantLabel})
+                          </span>
+                        )}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {o.customer?.fullName ?? "Customer"} ·{" "}
@@ -704,8 +716,13 @@ export default function OrdersPage() {
                 </p>
                 <p>
                   <span className="text-muted-foreground">Product:</span>{" "}
-                  <b>{evidenceTarget.product?.name}</b> ×{" "}
-                  {evidenceTarget.quantity}
+                  <b>{evidenceTarget.product?.name}</b>
+                  {evidenceTarget.variantLabel && (
+                    <span className="ml-1 text-xs text-primary font-medium">
+                      ({evidenceTarget.variantLabel})
+                    </span>
+                  )}{" "}
+                  × {evidenceTarget.quantity}
                 </p>
                 <p>
                   <span className="text-muted-foreground">Total:</span>{" "}

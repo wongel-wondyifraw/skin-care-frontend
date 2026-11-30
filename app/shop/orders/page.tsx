@@ -354,9 +354,16 @@ export default function ShopOrdersPage() {
                   </div>
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-semibold line-clamp-1">
-                        {order.product?.name ?? "Product"}
-                      </p>
+                      <div>
+                        <p className="text-sm font-semibold line-clamp-1">
+                          {order.product?.name ?? "Product"}
+                        </p>
+                        {order.variantLabel && (
+                          <span className="inline-block text-[11px] font-medium text-primary">
+                            Option: {order.variantLabel}
+                          </span>
+                        )}
+                      </div>
                       {(order.paymentMethod === "bank" ||
                         order.paymentMethod === "telebirr" ||
                         order.balancePaymentMethod) && (

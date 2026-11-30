@@ -10,10 +10,11 @@ import { Badge } from "@/components/ui/badge";
 import { ShoppingBag, ShoppingCart } from "lucide-react";
 import { useShopAuth } from "@/components/shop/ShopAuthProvider";
 import { useShopCart } from "@/components/shop/ShopCartProvider";
-import type { ShopProduct } from "@/components/shop/ShopProductTile";
+import type { ShopProduct, ShopProductVariant } from "@/components/shop/ShopProductTile";
 import { ShopPrice, ShopSaleBadge } from "@/components/shop/ShopPrice";
 import { ShopBackLink } from "@/components/shop/ShopBackLink";
 import { ShopProductDescription } from "@/components/shop/ShopProductDescription";
+import { ShopVariantSelector } from "@/components/shop/ShopVariantSelector";
 import { shopFetchCached, ShopApiError } from "@/lib/shop-api";
 import { activeDiscountPercent } from "@/lib/shop-pricing";
 import { flyImageToCart } from "@/lib/fly-to-cart";
@@ -25,6 +26,7 @@ export default function ShopProductDetailPage() {
   const { status, error: authError, retry } = useShopAuth();
   const { addItem } = useShopCart();
   const [product, setProduct] = useState<ShopProduct | null>(null);
+  const [selectedVariant, setSelectedVariant] = useState<ShopProductVariant | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState(false);
@@ -40,7 +42,16 @@ export default function ShopProductDetailPage() {
           `/shop/products/${id}`,
           45_000,
         );
-        if (!cancelled) setProduct(data);
+        if (!cancelled) {
+          setProduct(data);
+          if (data.variants && data.variants.length > 0) {
+            const firstAvailable =
+              data.variants.find((v) => v.stock > 0) || data.variants[0];
+            setSelectedVariant(firstAvailable);
+          } else {
+            setSelectedVariant(null);
+          }
+        }
       } catch (err) {
         if (!cancelled) {
           setError(
@@ -56,22 +67,39 @@ export default function ShopProductDetailPage() {
     };
   }, [status, id]);
 
+  const displayImage = selectedVariant?.image || product?.image || "";
+  const effectivePrice = product
+    ? Math.max(
+        0,
+        (Number(product.price) || 0) +
+          (selectedVariant ? Number(selectedVariant.priceAdjustment) : 0),
+      )
+    : 0;
+  const effectiveStock = selectedVariant
+    ? selectedVariant.stock
+    : (product?.stock ?? 0);
+  const out = effectiveStock <= 0;
+
   function handleAddToCart() {
     if (!product) return;
     const img = document.querySelector<HTMLElement>(
       `[data-detail-image="${product.id}"]`,
     );
-    flyImageToCart(img, product.image);
+    flyImageToCart(img, displayImage);
     addItem(
       {
         productId: product.id,
+        variantId: selectedVariant?.id ?? null,
+        variantLabel: selectedVariant?.label ?? null,
+        variantType: selectedVariant?.variantType ?? null,
+        colorHex: selectedVariant?.colorHex ?? null,
         name: product.name,
         brand: product.brand,
-        image: product.image,
-        price: Number(product.price) || 0,
+        image: displayImage,
+        price: effectivePrice,
         discountPercent: Number(product.discountPercent) || 0,
         discountEndsAt: product.discountEndsAt ?? null,
-        stock: product.stock,
+        stock: effectiveStock,
       },
       6,
     );
@@ -81,8 +109,11 @@ export default function ShopProductDetailPage() {
 
   function handleOrderNow() {
     if (!product) return;
+    const variantQuery = selectedVariant
+      ? `&variantId=${encodeURIComponent(selectedVariant.id)}`
+      : "";
     router.push(
-      `/shop/checkout?productId=${encodeURIComponent(product.id)}&qty=6`,
+      `/shop/checkout?productId=${encodeURIComponent(product.id)}${variantQuery}&qty=6`,
     );
   }
 
@@ -127,7 +158,6 @@ export default function ShopProductDetailPage() {
       : product.skinType?.name
         ? [product.skinType.name]
         : ["All"];
-  const out = product.stock <= 0;
 
   return (
     <div className="relative mx-auto w-full max-w-lg">
@@ -139,10 +169,10 @@ export default function ShopProductDetailPage() {
           data-detail-image={product.id}
         >
           <Image
-            src={product.image}
+            src={displayImage}
             alt={product.name}
             fill
-            className="object-cover"
+            className="object-cover transition-all duration-300"
             sizes="(max-width: 640px) 100vw, 512px"
             priority
           />
@@ -171,7 +201,11 @@ export default function ShopProductDetailPage() {
           <h1 className="text-xl font-semibold tracking-tight text-balance">
             {product.name}
           </h1>
-          <ShopPrice item={product} size="md" hideBadge />
+          <ShopPrice
+            item={{ ...product, price: effectivePrice }}
+            size="md"
+            hideBadge
+          />
           <div className="flex flex-wrap gap-1.5">
             {product.category?.name && (
               <Badge variant="secondary">{product.category.name}</Badge>
@@ -181,6 +215,15 @@ export default function ShopProductDetailPage() {
             </Badge>
           </div>
         </div>
+
+        {product.hasVariants && product.variants && product.variants.length > 0 && (
+          <ShopVariantSelector
+            variants={product.variants}
+            selectedVariant={selectedVariant}
+            onSelect={setSelectedVariant}
+            basePrice={Number(product.price) || 0}
+          />
+        )}
 
         {product.description?.trim() && (
           <ShopProductDescription text={product.description} />

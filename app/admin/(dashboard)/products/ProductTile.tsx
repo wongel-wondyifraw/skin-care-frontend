@@ -66,6 +66,30 @@ export function ProductTile({
         >
           {prod.name}
         </Link>
+        {prod.hasVariants && prod.variants && prod.variants.length > 0 && (
+          <div className="flex items-center gap-1 py-0.5">
+            <span className="text-[10px] text-muted-foreground font-medium">
+              {prod.variants.length} options:
+            </span>
+            {prod.variants.slice(0, 4).map((v) =>
+              v.colorHex ? (
+                <span
+                  key={v.id}
+                  className="size-2.5 rounded-full border border-black/15 shrink-0"
+                  style={{ backgroundColor: v.colorHex }}
+                  title={v.label}
+                />
+              ) : (
+                <span
+                  key={v.id}
+                  className="rounded bg-muted px-1 py-0.5 text-[9px] text-muted-foreground leading-none"
+                >
+                  {v.label}
+                </span>
+              ),
+            )}
+          </div>
+        )}
         <p className="text-[10px] sm:text-[11px] text-muted-foreground line-clamp-1">
           {[prod.category?.name, productSkinLabels(prod)].filter(Boolean).join(" · ")}
         </p>
