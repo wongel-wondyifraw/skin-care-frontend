@@ -11,6 +11,20 @@ function proxyTarget() {
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Shared hosting (cPanel/CloudLinux) caps processes and memory per account.
+  // Build with a single worker and no parallel compiles so `next build`
+  // never hits the process limit ("EAGAIN" / "Resource temporarily unavailable").
+  experimental: {
+    cpus: 1,
+    workerThreads: false,
+    memoryBasedWorkersCount: false,
+    webpackBuildWorker: false,
+    parallelServerCompiles: false,
+    parallelServerBuildTraces: false,
+    webpackMemoryOptimizations: true,
+    staticGenerationMaxConcurrency: 1,
+    staticGenerationMinPagesPerWorker: 1000,
+  },
   images: {
     // Next 16 refuses to optimize images that resolve to private IPs. In local
     // dev, product uploads are served by the backend on localhost:4000, so
