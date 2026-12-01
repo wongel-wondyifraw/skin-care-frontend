@@ -22,7 +22,7 @@ import { ProductImagePreview } from "@/components/ProductImagePreview";
 import { StockBadge } from "@/components/StockBadge";
 import { useNetwork } from "@/components/NetworkProvider";
 import { isNetworkError } from "@/lib/errors";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatMoney } from "@/lib/format";
 import { Money } from "@/components/Money";
 
 type Category = { id: string; name: string };
@@ -51,6 +51,7 @@ type Product = {
   price: number;
   hasVariants?: boolean;
   variants?: Variant[];
+  isSkincare?: boolean;
   createdAt: string;
 };
 
@@ -232,7 +233,10 @@ export default function ProductDetailPage() {
                   <span className="text-muted-foreground">Uncategorized</span>
                 )}
               </InfoRow>
-              <InfoRow icon={Droplets} label="Skin types">
+              <InfoRow icon={Droplets} label={product.isSkincare === false ? "Product type" : "Skin types"}>
+                {product.isSkincare === false ? (
+                  <span>General merchandise</span>
+                ) : (
                 <div className="flex flex-wrap gap-1.5 mt-1">
                   {skins.map((name) => (
                     <Badge
@@ -244,6 +248,7 @@ export default function ProductDetailPage() {
                     </Badge>
                   ))}
                 </div>
+                )}
               </InfoRow>
               {product.variants && product.variants.length > 0 && (
                 <InfoRow icon={Layers} label="Variants">
@@ -266,11 +271,10 @@ export default function ProductDetailPage() {
                           </span>
                         </div>
                         <div className="flex items-center gap-2 text-[11px]">
-                          {v.priceAdjustment !== 0 && (
+                          {Number(v.priceAdjustment) !== 0 && (
                             <span className="text-muted-foreground">
-                              {v.priceAdjustment > 0
-                                ? `+${v.priceAdjustment} ETB`
-                                : `${v.priceAdjustment} ETB`}
+                              {Number(v.priceAdjustment) > 0 ? "+" : "−"}
+                              {formatMoney(Math.abs(Number(v.priceAdjustment)))}
                             </span>
                           )}
                           <Badge variant="outline" className="text-[10px] h-4">

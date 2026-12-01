@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Phone, X } from "lucide-react";
 import { shopFetchSupportPhone } from "@/lib/shop-api";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ function clampPos(x: number, y: number, size = 48): Pos {
 }
 
 export function ShopFloatingSupport() {
+  const pathname = usePathname() || "/shop";
   const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState("66XXXXXXXX");
   const [pos, setPos] = useState<Pos | null>(null);
@@ -153,14 +155,19 @@ export function ShopFloatingSupport() {
   }, []);
 
   if (!pos) return null;
+  // Checkout is a focused flow — no floating extras over the pay bar.
+  if (/^\/shop\/(cart|checkout)/.test(pathname)) return null;
+  // Product pages have a sticky purchase bar: keep the button above it.
+  const hasActionBar = /^\/shop\/[^/]+$/.test(pathname) && pathname !== "/shop/orders";
+  const y = hasActionBar ? Math.min(pos.y, window.innerHeight - 48 - 104) : pos.y;
 
-  const popupAbove = pos.y > window.innerHeight / 2;
+  const popupAbove = y > window.innerHeight / 2;
 
   return (
     <div
       ref={containerRef}
       className="fixed z-[80] flex flex-col items-end"
-      style={{ left: pos.x, top: pos.y, width: 48 }}
+      style={{ left: pos.x, top: y, width: 48 }}
     >
       {open && (
         <div

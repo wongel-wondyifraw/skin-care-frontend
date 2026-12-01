@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Image from "next/image";
+import { ShopProductImage } from "@/components/shop/ShopProductImage";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import type { ShopProduct } from "@/components/shop/ShopProductTile";
@@ -92,13 +92,12 @@ export function ShopTrendingBanner({
             className="relative h-[132px] w-full shrink-0 sm:h-[148px]"
             aria-hidden={slideIndex !== index}
           >
-            <Image
+            <ShopProductImage
               src={product.image}
               alt={product.name}
-              fill
               priority={slideIndex === 0}
-              className="object-cover"
               sizes="(max-width: 640px) 100vw, 640px"
+              fallback="plain"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/45 to-black/15" />
             <ShopSaleBadge
@@ -137,8 +136,13 @@ export function ShopTrendingBanner({
                   variant="outline"
                   className="h-7 rounded-full border-white/50 bg-transparent px-3 text-[11px] text-white hover:bg-white/15 hover:text-white"
                 >
+                  {/* Variant products must pick an option on the product page first */}
                   <Link
-                    href={`/shop/checkout?productId=${encodeURIComponent(product.id)}&qty=6`}
+                    href={
+                      product.hasVariants && product.variants?.length
+                        ? `/shop/${product.id}`
+                        : `/shop/checkout?productId=${encodeURIComponent(product.id)}&qty=6`
+                    }
                   >
                     Order
                   </Link>

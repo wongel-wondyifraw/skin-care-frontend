@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { shopSalePrice } from "@/lib/shop-pricing";
+import { SHOP_MOQ } from "@/lib/shop-ux";
 import {
   getShopToken,
   shopClearCart,
@@ -36,8 +37,18 @@ export type CartItem = {
   quantity: number;
 };
 
+/** A product whose options in the cart add up to fewer than the MOQ. */
+export type MoqShortfall = {
+  productId: string;
+  name: string;
+  units: number;
+  missing: number;
+};
+
 type ShopCartState = {
   items: CartItem[];
+  /** Products below the wholesale minimum (summed across their options). */
+  moqShortfalls: MoqShortfall[];
   itemCount: number;
   subtotal: number;
   addItem: (item: Omit<CartItem, "quantity">, quantity?: number) => void;
@@ -139,8 +150,10 @@ export function ShopCartProvider({ children }: { children: ReactNode }) {
   }, [items, hydrated]);
 
   const addItem = useCallback(
-    (item: Omit<CartItem, "quantity">, quantity = 6) => {
-      const qty = Math.max(6, Math.floor(quantity));
+    (item: Omit<CartItem, "quantity">, quantity = SHOP_MOQ) => {
+      // Per-option quantity can be anything ≥ 1 — the MOQ applies to the
+      // product total across its options (see moqShortfalls).
+      const qty = Math.max(1, Math.floor(quantity));
       setItems((prev) => {
         const itemVariant = item.variantId ?? null;
         const existing = prev.find(
@@ -183,10 +196,9 @@ export function ShopCartProvider({ children }: { children: ReactNode }) {
               ),
           );
         }
-        const wholesaleQty = Math.max(6, qty);
         return prev.map((p) =>
           p.productId === productId && (p.variantId ?? null) === targetVariant
-            ? { ...p, quantity: Math.min(p.stock, wholesaleQty) }
+            ? { ...p, quantity: Math.min(p.stock, qty) }
             : p,
         );
       });
@@ -230,9 +242,27 @@ export function ShopCartProvider({ children }: { children: ReactNode }) {
     [items],
   );
 
+  const moqShortfalls = useMemo<MoqShortfall[]>(() => {
+    const byProduct = new Map<string, MoqShortfall>();
+    for (const item of items) {
+      const entry = byProduct.get(item.productId) ?? {
+        productId: item.productId,
+        name: item.name,
+        units: 0,
+        missing: 0,
+      };
+      entry.units += item.quantity;
+      byProduct.set(item.productId, entry);
+    }
+    return [...byProduct.values()]
+      .filter((e) => e.units < SHOP_MOQ)
+      .map((e) => ({ ...e, missing: SHOP_MOQ - e.units }));
+  }, [items]);
+
   const value = useMemo<ShopCartState>(
     () => ({
       items,
+      moqShortfalls,
       itemCount,
       subtotal,
       addItem,
@@ -240,7 +270,7 @@ export function ShopCartProvider({ children }: { children: ReactNode }) {
       removeItem,
       clear,
     }),
-    [items, itemCount, subtotal, addItem, setQuantity, removeItem, clear],
+    [items, moqShortfalls, itemCount, subtotal, addItem, setQuantity, removeItem, clear],
   );
 
   return (

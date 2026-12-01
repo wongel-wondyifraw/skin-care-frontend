@@ -3,7 +3,13 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select as CustomSelect } from "@/components/ui/select-custom";
 import { cn } from "@/lib/utils";
-import type { SortMode, StockFilter, ViewMode } from "./types";
+import type { ProductTypeFilter, SortMode, StockFilter, ViewMode } from "./types";
+
+const TYPE_OPTIONS = [
+  { value: "all", label: "All types" },
+  { value: "skincare", label: "Skincare" },
+  { value: "general", label: "General merchandise" },
+];
 
 type SelectOption = { value: string; label: string };
 
@@ -16,6 +22,8 @@ type ProductFiltersProps = {
   onFilterSkinTypeChange: (value: string) => void;
   filterStock: StockFilter;
   onFilterStockChange: (value: StockFilter) => void;
+  filterType: ProductTypeFilter;
+  onFilterTypeChange: (value: ProductTypeFilter) => void;
   sortMode: SortMode;
   onSortModeChange: (value: SortMode) => void;
   viewMode: ViewMode;
@@ -35,6 +43,8 @@ export function ProductFilters({
   onFilterSkinTypeChange,
   filterStock,
   onFilterStockChange,
+  filterType,
+  onFilterTypeChange,
   sortMode,
   onSortModeChange,
   viewMode,
@@ -63,6 +73,14 @@ export function ProductFilters({
         placeholder="All Categories"
         size="sm"
         className="w-36"
+      />
+      <CustomSelect
+        value={filterType}
+        onValueChange={(v) => onFilterTypeChange(v as ProductTypeFilter)}
+        options={TYPE_OPTIONS}
+        placeholder="All types"
+        size="sm"
+        className="w-40"
       />
       <CustomSelect
         value={filterSkinType}

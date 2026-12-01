@@ -121,3 +121,56 @@
   animation: cart-icon-bump 0.7s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* ── Shop motion system ─────────────────────────────────────────────── */
+
+/* Tactile press feedback for tappable surfaces */
+.press {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Image loading shimmer */
+@keyframes shop-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+.shop-shimmer {
+  background: linear-gradient(
+    100deg,
+    var(--muted) 30%,
+    oklch(0.995 0 0 / 0.9) 50%,
+    var(--muted) 70%
+  );
+  background-size: 200% 100%;
+  animation: shop-shimmer 1.4s ease-in-out infinite;
+}
+
+/* Horizontal snap gallery */
+.snap-gallery {
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  overscroll-behavior-x: contain;
+}
+.snap-gallery > * {
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+/* Respect users who ask for less motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+

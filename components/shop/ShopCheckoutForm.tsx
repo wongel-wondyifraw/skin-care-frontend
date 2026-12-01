@@ -8,23 +8,22 @@ import {
   Truck,
   Store,
   MapPin,
-  Calendar,
-  CreditCard,
   UploadCloud,
   Check,
   CheckCircle2,
   AlertCircle,
-  Pencil,
   Copy,
-  ChevronRight,
+  ChevronDown,
   ShieldCheck,
   Loader2,
   LocateFixed,
+  Lock,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ShopPrice } from "@/components/shop/ShopPrice";
-import { Money } from "@/components/Money";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatMoney } from "@/lib/format";
+import { FREE_DELIVERY_UNITS, haptic } from "@/lib/shop-ux";
 import {
   shopCreateOrders,
   shopFetchDeliveryFee,
@@ -86,6 +85,10 @@ type ShopCheckoutFormProps = {
   defaultLon?: number | null;
   onSuccess?: () => void;
   submitLabel?: string;
+  /** Hide the collapsible line-item summary (e.g. the cart already lists items). */
+  hideLineItems?: boolean;
+  /** When set, payment is disabled and this explains why (e.g. MOQ not met). */
+  blockedReason?: string | null;
 };
 
 export function ShopCheckoutForm({
@@ -94,6 +97,8 @@ export function ShopCheckoutForm({
   defaultLat,
   defaultLon,
   onSuccess,
+  hideLineItems = false,
+  blockedReason = null,
 }: ShopCheckoutFormProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -135,6 +140,8 @@ export function ShopCheckoutForm({
   const [copiedTelebirr, setCopiedTelebirr] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locationSubtitle, setLocationSubtitle] = useState<string | null>(null);
+
+  const [summaryOpen, setSummaryOpen] = useState(false);
 
   // Submission state
   const [submitting, setSubmitting] = useState(false);
@@ -238,7 +245,7 @@ export function ShopCheckoutForm({
 
   // Copy helpers
   function copyToClipboard(text: string, type: "bank" | "telebirr") {
-    navigator.clipboard.writeText(text);
+    void navigator.clipboard?.writeText(text).catch(() => {});
     if (type === "bank") {
       setCopiedBank(true);
       setTimeout(() => setCopiedBank(false), 2000);
@@ -253,7 +260,7 @@ export function ShopCheckoutForm({
     0,
   );
   const totalUnits = lines.reduce((sum, line) => sum + line.quantity, 0);
-  const isFreeDelivery = totalUnits >= 12;
+  const isFreeDelivery = totalUnits >= FREE_DELIVERY_UNITS;
   const activeDeliveryFee =
     fulfilmentType === "pickup" || isFreeDelivery ? 0 : deliveryFee;
   const grandTotal = subtotal + activeDeliveryFee;
@@ -264,6 +271,9 @@ export function ShopCheckoutForm({
   expMin.setDate(expMin.getDate() + 3);
   const expMax = new Date();
   expMax.setDate(expMax.getDate() + 5);
+  const shortDate = (d: Date) =>
+    d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const expectedRange = `${shortDate(expMin)} – ${shortDate(expMax)}`;
   const formattedExpectedDate = `3–5 days (${expMin.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -337,11 +347,14 @@ export function ShopCheckoutForm({
     }
   }
 
-  const hasProfileAddress = Boolean(defaultAddress && defaultAddress.trim());
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!lines.length) return;
+    if (blockedReason) {
+      toast({ title: "Almost there", description: blockedReason, variant: "error" });
+      return;
+    }
 
     if (fulfilmentType === "delivery" && (!customerLat || !customerLon)) {
       toast({
@@ -442,11 +455,13 @@ export function ShopCheckoutForm({
         );
       }
 
+      haptic.notify("success");
       setVerifyPhase("confirmed");
       setOrderCompleted(true);
       onSuccess?.();
     } catch (err) {
       setVerifyPhase("idle");
+      haptic.notify("error");
       toast({
         title: "Order failed",
         description:
@@ -584,13 +599,13 @@ export function ShopCheckoutForm({
               {isFullyVerified ? "50% Advance Verified" : "50% Advance Submitted"}
             </span>
             <span className="font-semibold text-foreground">
-              {advanceAmount.toFixed(2)} ETB
+              {formatMoney(advanceAmount)}
             </span>
           </div>
           <div className="flex justify-between items-center text-muted-foreground border-t border-border pt-2">
             <span>Remaining Balance Due</span>
             <span className="font-semibold text-foreground">
-              {remainingAmount.toFixed(2)} ETB
+              {formatMoney(remainingAmount)}
             </span>
           </div>
         </div>
@@ -611,176 +626,220 @@ export function ShopCheckoutForm({
     );
   }
 
+  const needsLocation =
+    fulfilmentType === "delivery" && (!customerLat || !customerLon);
+  const deliveryFeeLabel =
+    fulfilmentType === "pickup" || isFreeDelivery
+      ? "Free"
+      : needsLocation
+        ? "Add location"
+        : calculatingFee
+          ? "Calculating…"
+          : outOfBounds
+            ? "Not available"
+            : activeDeliveryFee === 0
+              ? "Free"
+              : formatMoney(activeDeliveryFee);
+  const showFreeNudge =
+    fulfilmentType === "delivery" &&
+    !isFreeDelivery &&
+    !needsLocation &&
+    !calculatingFee &&
+    !outOfBounds &&
+    deliveryFee > 0;
+  const addressTitle =
+    address === "Your location" ? locationSubtitle || "Pinned location" : address;
+  const deliveryMeta = [
+    `Arrives ${expectedRange}`,
+    deliveryDistanceKm != null ? `${deliveryDistanceKm.toFixed(1)} km` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  function pickLocation(lat: number, lon: number) {
+    setCustomerLat(lat);
+    setCustomerLon(lon);
+    setAddress("Your location");
+    setLocationSubtitle(null);
+    void shopReverseGeocode(lat, lon)
+      .then((rev) => {
+        if (rev?.displayName) {
+          setLocationSubtitle(
+            rev.displayName.split(",").slice(0, 2).join(",").trim(),
+          );
+        }
+      })
+      .catch(() => {});
+  }
+
+  const methods = [
+    {
+      key: "bank" as const,
+      name: "CBE Bank Transfer",
+      logo: "/cbe.png",
+      accent: "#6b1d7d",
+      accountLabel: "Account number",
+      accountValue: paymentInfo?.bankAccount?.accountNumber || "1000XXXXXXXX",
+      holder: paymentInfo?.bankAccount?.accountName || "Medaf Skin Care",
+      sub: paymentInfo?.bankAccount?.bankName || "Commercial Bank of Ethiopia",
+      copied: copiedBank,
+    },
+    {
+      key: "telebirr" as const,
+      name: "Telebirr",
+      logo: "/telebirr.png",
+      accent: "#0072bc",
+      accountLabel: "Phone number",
+      accountValue: paymentInfo?.telebirr?.phoneNumber || "09XXXXXXXX",
+      holder: paymentInfo?.telebirr?.accountName || "Medaf Skin Care",
+      sub: "Mobile wallet",
+      copied: copiedTelebirr,
+    },
+  ];
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      {/* ── Section 1: Delivery Method ── */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            1. Delivery Method
-          </label>
-          <span className="text-xs text-muted-foreground">Choose one</span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5">
-          {/* Delivery Option */}
+    <form
+      id="checkout-form"
+      onSubmit={handleSubmit}
+      className="checkout-form space-y-7 pb-[calc(7rem+env(safe-area-inset-bottom,0px))]"
+    >
+      {/* ── Order summary (collapsible) ── */}
+      {!hideLineItems && (
+        <section id="checkout-summary" className="checkout-summary rounded-2xl bg-muted/70">
           <button
             type="button"
-            onClick={() => setFulfilmentType("delivery")}
+            onClick={() => setSummaryOpen((o) => !o)}
+            aria-expanded={summaryOpen}
+            className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left"
+          >
+            <span className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+              {summaryOpen ? "Hide" : "Show"} order summary
+              <ChevronDown
+                className={cn(
+                  "size-4 text-muted-foreground transition-transform duration-300",
+                  summaryOpen && "rotate-180",
+                )}
+              />
+            </span>
+            <span className="text-[15px] font-bold tabular-nums">
+              {formatMoney(grandTotal)}
+            </span>
+          </button>
+          <div
             className={cn(
-              "flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all cursor-pointer",
-              fulfilmentType === "delivery"
-                ? "border-primary bg-primary/5 text-foreground ring-1 ring-primary shadow-2xs"
-                : "border-border bg-card hover:bg-muted/40 text-muted-foreground",
+              "grid transition-[grid-template-rows] duration-300 ease-out",
+              summaryOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
             )}
           >
-            <div
-              className={cn(
-                "p-1.5 rounded-lg shrink-0",
-                fulfilmentType === "delivery"
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground",
-              )}
-            >
-              <Truck className="size-4" />
-            </div>
-            <div className="min-w-0">
-              <span className="block text-xs font-semibold text-foreground leading-tight">
-                Delivery
-              </span>
-              <span className="block text-[10px] text-muted-foreground leading-tight">
-                Doorstep
-              </span>
-            </div>
-          </button>
+            <ul className="divide-y divide-border/60 overflow-hidden px-4">
+              {lines.map((line) => {
+                const unit = shopSalePrice(line);
+                return (
+                  <li
+                    key={`${line.productId}-${line.variantId ?? "base"}`}
+                    className="flex items-start justify-between gap-3 py-3 text-[13px]"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-foreground line-clamp-2">
+                        {line.name}
+                      </p>
+                      <p className="mt-0.5 text-[12px] text-muted-foreground tabular-nums">
+                        {line.quantity} × {formatMoney(unit)}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-semibold tabular-nums">
+                      {formatMoney(unit * line.quantity)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </section>
+      )}
 
-          {/* Store Pickup Option */}
-          <button
-            type="button"
-            onClick={() => setFulfilmentType("pickup")}
-            className={cn(
-              "flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all cursor-pointer",
-              fulfilmentType === "pickup"
-                ? "border-primary bg-primary/5 text-foreground ring-1 ring-primary shadow-2xs"
-                : "border-border bg-card hover:bg-muted/40 text-muted-foreground",
-            )}
-          >
-            <div
+      {/* ── Step 1: Delivery ── */}
+      <section id="checkout-delivery" className="checkout-step space-y-3">
+        <StepHeading number={1} title="Delivery" />
+
+        <div
+          className="fulfilment-toggle grid grid-cols-2 rounded-full bg-muted p-1"
+          role="radiogroup"
+        >
+          {(
+            [
+              { key: "delivery", label: "Delivery", Icon: Truck },
+              { key: "pickup", label: "Pickup · Free", Icon: Store },
+            ] as const
+          ).map(({ key, label, Icon }) => (
+            <button
+              key={key}
+              type="button"
+              role="radio"
+              aria-checked={fulfilmentType === key}
+              onClick={() => {
+                haptic.select();
+                setFulfilmentType(key);
+              }}
               className={cn(
-                "p-1.5 rounded-lg shrink-0",
-                fulfilmentType === "pickup"
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground",
+                "press flex h-10 items-center justify-center gap-1.5 rounded-full text-[13px] font-medium transition-all duration-200",
+                fulfilmentType === key
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground",
               )}
             >
-              <Store className="size-4" />
-            </div>
-            <div className="min-w-0">
-              <span className="block text-xs font-semibold text-foreground leading-tight">
-                Store Pickup
-              </span>
-              <span className="block text-[10px] font-semibold text-primary leading-tight">
-                Free
-              </span>
-            </div>
-          </button>
+              <Icon className="size-4" />
+              {label}
+            </button>
+          ))}
         </div>
 
-        {/* ── Delivery Address Details ── */}
         {fulfilmentType === "delivery" ? (
-          <div className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-            {hasProfileAddress && !isEditingAddress ? (
-              /* Verified profile address display */
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="p-1 rounded-md bg-primary/10 text-primary">
-                      <MapPin className="size-3.5" />
-                    </span>
-                    <span className="text-xs font-semibold text-foreground">
-                      Delivery Location
-                    </span>
-                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
-                      From Profile
-                    </span>
-                  </div>
+          <div
+            key="delivery"
+            className="space-y-3 animate-in fade-in slide-in-from-bottom-1 duration-300"
+          >
+            {!isEditingAddress && customerLat && customerLon ? (
+              <button
+                type="button"
+                onClick={() => setIsEditingAddress(true)}
+                className="press flex w-full items-start gap-3 rounded-2xl border border-border bg-card p-3.5 text-left transition-colors hover:border-foreground/30"
+              >
+                <MapPin className="mt-0.5 size-4 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[11px] text-muted-foreground">
+                    Deliver to
+                  </span>
+                  <span className="mt-0.5 block text-[13px] font-medium leading-snug text-foreground line-clamp-2">
+                    {addressTitle}
+                  </span>
+                </span>
+                <span className="shrink-0 text-[12px] font-semibold text-primary">
+                  Change
+                </span>
+              </button>
+            ) : (
+              <div className="address-editor space-y-2.5 rounded-2xl border border-border bg-card p-3.5 animate-in fade-in duration-300">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[13px] font-semibold text-foreground">
+                    Where should we deliver?
+                  </p>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground"
-                    onClick={() => setIsEditingAddress(true)}
-                  >
-                    <Pencil className="size-3" />
-                    Change
-                  </Button>
-                </div>
-                
-                <p className="text-xs text-foreground bg-muted/30 p-2.5 rounded-xl border border-border/60">
-                  {address}
-                </p>
-
-                {customerLat && customerLon && (
-                  <DeliveryRouteMap
-                    customerLat={customerLat}
-                    customerLon={customerLon}
-                    onPick={(lat, lon) => {
-                      setCustomerLat(lat);
-                      setCustomerLon(lon);
-                      setAddress("Your location");
-                      setLocationSubtitle(null);
-                      void shopReverseGeocode(lat, lon)
-                        .then((rev) => {
-                          if (rev?.displayName) {
-                            setLocationSubtitle(
-                              rev.displayName
-                                .split(",")
-                                .slice(0, 2)
-                                .join(",")
-                                .trim(),
-                            );
-                          }
-                        })
-                        .catch(() => {});
-                    }}
-                  />
-                )}
-              </div>
-            ) : (
-              /* Prompt user for address */
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                    <MapPin className="size-4 text-primary" />
-                    <span>Delivery location</span>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-[11px] gap-1 rounded-lg"
+                    className="h-8 gap-1 rounded-full px-2.5 text-[12px] text-primary"
                     disabled={locating}
                     onClick={() => void handleMyLocation()}
                   >
-                    <LocateFixed className={cn("size-3.5", locating && "animate-pulse")} />
-                    {locating ? "Locating…" : "My location"}
+                    <LocateFixed className={cn("size-3.5", locating && "animate-spin")} />
+                    {locating ? "Locating…" : "Use my location"}
                   </Button>
                 </div>
 
-                {address === "Your location" && (
-                  <div className="rounded-xl bg-primary/5 border border-primary/15 px-3 py-2 text-xs">
-                    <p className="font-semibold text-foreground">Your location</p>
-                    {locationSubtitle && (
-                      <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">
-                        {locationSubtitle}
-                      </p>
-                    )}
-                  </div>
-                )}
-
                 <LocationSearch
                   defaultValue={address === "Your location" ? "" : address}
-                  placeholder="Or search an address…"
+                  placeholder="Search street, area or landmark"
                   onSelect={(loc: LocationSuggestion) => {
                     setAddress(loc.display_name);
                     setLocationSubtitle(null);
@@ -790,557 +849,348 @@ export function ShopCheckoutForm({
                 />
 
                 {customerLat && customerLon ? (
-                  <div className="mt-2">
-                    <DeliveryRouteMap
-                      customerLat={customerLat}
-                      customerLon={customerLon}
-                      heightClass="h-[180px] md:h-[300px]"
-                      onPick={(lat, lon) => {
-                        setCustomerLat(lat);
-                        setCustomerLon(lon);
-                        setAddress("Your location");
-                        setLocationSubtitle(null);
-                        void shopReverseGeocode(lat, lon)
-                          .then((rev) => {
-                            if (rev?.displayName) {
-                              setLocationSubtitle(
-                                rev.displayName
-                                  .split(",")
-                                  .slice(0, 2)
-                                  .join(",")
-                                  .trim(),
-                              );
-                            }
-                          })
-                          .catch(() => {});
-                      }}
-                    />
-                  </div>
+                  <DeliveryRouteMap
+                    customerLat={customerLat}
+                    customerLon={customerLon}
+                    heightClass="h-[170px] md:h-[260px]"
+                    onPick={pickLocation}
+                  />
                 ) : (
-                  <div className="mt-2">
-                    <LocationPinMap
-                      heightClass="h-[180px] md:h-[300px]"
-                      label="Delivery"
-                      onPick={(lat, lon) => {
-                        setCustomerLat(lat);
-                        setCustomerLon(lon);
-                        setAddress("Your location");
-                        setLocationSubtitle(null);
-                        void shopReverseGeocode(lat, lon)
-                          .then((rev) => {
-                            if (rev?.displayName) {
-                              setLocationSubtitle(
-                                rev.displayName
-                                  .split(",")
-                                  .slice(0, 2)
-                                  .join(",")
-                                  .trim(),
-                              );
-                            }
-                          })
-                          .catch(() => {});
+                  <LocationPinMap
+                    heightClass="h-[170px] md:h-[260px]"
+                    label="Delivery"
+                    onPick={pickLocation}
+                  />
+                )}
+
+                {customerLat && customerLon && (
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <p className="min-w-0 text-[12px] text-muted-foreground line-clamp-1">
+                      {addressTitle}
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="press h-8 shrink-0 rounded-full px-4 text-[12px]"
+                      onClick={() => {
+                        haptic.tap();
+                        setIsEditingAddress(false);
                       }}
-                    />
+                    >
+                      <Check className="size-3.5" />
+                      Confirm
+                    </Button>
                   </div>
                 )}
               </div>
             )}
 
-            <div className="border-t border-border/60 pt-2.5 space-y-1.5 text-xs text-muted-foreground">
-              <div className="flex items-center justify-between">
-                <span>Expected</span>
-                <span className="font-semibold text-foreground">
-                  {formattedExpectedDate}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Delivery fee</span>
-                <span className="font-semibold text-primary">
-                  {calculatingFee ? (
-                    "…"
-                  ) : outOfBounds ? (
-                    "Out of range"
-                  ) : isFreeDelivery ? (
-                    <span className="flex items-center gap-1.5">
-                      <span className="line-through text-muted-foreground font-normal">
-                        {deliveryFee.toFixed(2)} ETB
-                      </span>
-                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                        FREE (12+ items)
-                      </span>
-                    </span>
-                  ) : (
-                    `${deliveryFee.toFixed(2)} ETB`
-                  )}
-                </span>
-              </div>
-              {!calculatingFee && !outOfBounds && !isFreeDelivery && totalUnits < 12 && (
-                <p className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-500/10 rounded-md px-2 py-1">
-                  💡 Add {12 - totalUnits} more item{12 - totalUnits > 1 ? "s" : ""} to unlock FREE delivery!
-                </p>
-              )}
-              {!calculatingFee &&
-                !outOfBounds &&
-                customerLat &&
-                customerLon &&
-                (deliveryDistanceKm != null || deliveryBandLabel) && (
-                  <p className="text-[10px] text-muted-foreground">
-                    {deliveryDistanceKm != null
-                      ? `${deliveryDistanceKm.toFixed(1)} km`
-                      : ""}
-                    {deliveryBandLabel
-                      ? `${deliveryDistanceKm != null ? " · " : ""}Band ${deliveryBandLabel}`
-                      : ""}
-                  </p>
+            <div className="flex items-center justify-between gap-3 px-1 text-[12px]">
+              <span className="text-muted-foreground">{deliveryMeta}</span>
+              <span
+                className={cn(
+                  "shrink-0 font-semibold tabular-nums",
+                  outOfBounds && !needsLocation ? "text-destructive" : "text-foreground",
                 )}
-              {deliveryNotes && (
-                <p className="text-[11px] text-foreground/80 bg-muted/40 rounded-lg px-2.5 py-2 border border-border/50">
-                  {deliveryNotes}
-                </p>
-              )}
+              >
+                {deliveryFeeLabel}
+              </span>
             </div>
+            {outOfBounds && !needsLocation && (
+              <p className="flex items-start gap-2 rounded-xl bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
+                <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                We don’t deliver to this location yet. Choose a closer address or switch to free pickup.
+              </p>
+            )}
+            {showFreeNudge && (
+              <p className="flex items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-800">
+                <Truck className="size-3.5 shrink-0" />
+                Add {FREE_DELIVERY_UNITS - totalUnits} more unit
+                {FREE_DELIVERY_UNITS - totalUnits === 1 ? "" : "s"} to get free delivery
+              </p>
+            )}
+            {deliveryNotes && !needsLocation && (
+              <p className="px-1 text-[11px] text-muted-foreground">{deliveryNotes}</p>
+            )}
           </div>
         ) : (
-          /* ── Store Pickup Branch Selection ── */
-          <div className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                <Store className="size-4 text-primary" />
-                Select 1 Pickup Location
-              </span>
-              <span className="text-[10px] font-semibold text-primary uppercase tracking-wider">
-                Free
-              </span>
-            </div>
-
+          <div
+            key="pickup"
+            className="space-y-2 animate-in fade-in slide-in-from-bottom-1 duration-300"
+            role="radiogroup"
+          >
             {loadingPickups ? (
-              <p className="text-xs text-muted-foreground py-2">
-                Loading pickup locations…
-              </p>
+              <Skeleton className="h-16 w-full rounded-2xl" />
             ) : pickupLocations.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-2">
+              <p className="rounded-2xl border border-border bg-card p-3.5 text-[13px] text-foreground">
                 Medaf Store — Bole Road, Addis Ababa
               </p>
             ) : (
-              <div className="space-y-2">
-                {pickupLocations.map((loc) => {
-                  const isSelected = selectedPickupId === loc.id;
-                  return (
-                    <button
-                      type="button"
-                      key={loc.id}
-                      onClick={() => setSelectedPickupId(loc.id)}
-                      className={cn(
-                        "w-full flex items-start gap-3 p-3 rounded-xl border text-left transition-all cursor-pointer",
-                        isSelected
-                          ? "border-primary bg-primary/5 ring-1 ring-primary shadow-2xs"
-                          : "border-border bg-background hover:bg-muted/40",
-                      )}
-                    >
-                      <div className="mt-0.5">
-                        <div
-                          className={cn(
-                            "size-4 rounded-full border flex items-center justify-center transition-colors",
-                            isSelected
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-muted-foreground/40 bg-background",
-                          )}
-                        >
-                          {isSelected && <Check className="size-2.5 stroke-[3]" />}
-                        </div>
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1">
-                          <p className="text-xs font-semibold text-foreground truncate">
-                            {loc.name}
-                          </p>
-                          <span className="text-[10px] font-medium text-primary">
-                            Free
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">
-                          {loc.description?.trim() || "Store pickup"}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              pickupLocations.map((loc) => {
+                const isSelected = selectedPickupId === loc.id;
+                return (
+                  <button
+                    type="button"
+                    key={loc.id}
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => {
+                      haptic.select();
+                      setSelectedPickupId(loc.id);
+                    }}
+                    className={cn(
+                      "press flex w-full items-start gap-3 rounded-2xl border bg-card p-3.5 text-left transition-colors",
+                      isSelected ? "border-foreground" : "border-border",
+                    )}
+                  >
+                    <RadioDot checked={isSelected} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-semibold text-foreground">
+                        {loc.name}
+                      </span>
+                      <span className="mt-0.5 block text-[12px] leading-snug text-muted-foreground">
+                        {loc.description?.trim() || "Store pickup"}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })
             )}
-
-            {(() => {
-              const selected = pickupLocations.find(
-                (l) => l.id === selectedPickupId,
-              );
-              if (!selected?.description?.trim()) return null;
-              return (
-                <div className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5 text-xs space-y-1">
-                  <p className="font-semibold text-foreground">
-                    {selected.name}
-                  </p>
-                  <p className="text-muted-foreground leading-relaxed">
-                    {selected.description.trim()}
-                  </p>
-                </div>
-              );
-            })()}
-
-            <div className="flex items-center justify-between text-xs text-muted-foreground border-t border-border/60 pt-2.5">
-              <span>Ready</span>
-              <span className="font-semibold text-foreground">
-                {formattedExpectedDate}
-              </span>
-            </div>
+            <p className="px-1 text-[12px] text-muted-foreground">
+              Ready for pickup {expectedRange}
+            </p>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* ── Section 2: Order Breakdown ── */}
-      <div className="space-y-3 border-t border-border pt-4">
-        <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block">
-          2. Order Summary
-        </label>
-
-        <div className="rounded-2xl border border-border bg-card p-4 space-y-3 shadow-2xs">
-          <ul className="space-y-2 divide-y divide-border/40">
-            {lines.map((line) => {
-              const unit = shopSalePrice(line);
-              return (
-                <li
-                  key={line.productId}
-                  className="flex items-start justify-between gap-3 text-xs pt-2 first:pt-0"
-                >
-                  <div className="min-w-0">
-                    <p className="font-semibold text-foreground line-clamp-1">
-                      {line.name}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      <ShopPrice item={line} /> · Qty {line.quantity}
-                    </p>
-                  </div>
-                  <Money
-                    amount={unit * line.quantity}
-                    size="sm"
-                    className="shrink-0 font-semibold"
-                  />
-                </li>
-              );
-            })}
-          </ul>
-
-          <div className="space-y-1.5 border-t border-border pt-2 text-xs">
-            <div className="flex justify-between text-muted-foreground">
-              <span>Items Subtotal</span>
-              <span>{subtotal.toFixed(2)} ETB</span>
-            </div>
-            <div className="flex justify-between text-muted-foreground">
-              <span>Delivery Charge</span>
-              <span className="font-medium text-foreground">
-                {activeDeliveryFee === 0
-                  ? isFreeDelivery && fulfilmentType === "delivery"
-                    ? "FREE (12+ items)"
-                    : "FREE"
-                  : `${activeDeliveryFee.toFixed(2)} ETB`}
-              </span>
-            </div>
-            <div className="flex justify-between font-bold text-foreground text-sm pt-2 border-t border-border">
-              <span>Total Order Value</span>
-              <span>{grandTotal.toFixed(2)} ETB</span>
-            </div>
-          </div>
-
-          {/* 50% Advance Requirement Box */}
-          <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs flex items-center justify-between">
-            <div>
-              <span className="text-[10px] font-semibold text-primary uppercase tracking-wider block">
-                Required Now (50% Advance)
-              </span>
-              <span className="text-base font-extrabold text-foreground tracking-tight">
-                {advanceAmount.toFixed(2)} ETB
-              </span>
-            </div>
-            <div className="text-right text-[11px] text-muted-foreground">
-              <span>Remaining at handover:</span>
-              <span className="block font-bold text-xs text-foreground">
-                {remainingAmount.toFixed(2)} ETB
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Section 3: Payment Method & Evidence ── */}
-      <div className="space-y-3 border-t border-border pt-4">
-        <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block">
-          3. Pay 50% Advance ({advanceAmount.toFixed(2)} ETB)
-        </label>
-        <p className="text-[11px] text-muted-foreground leading-relaxed -mt-1">
-          Transfer the advance{" "}
-          <span className="font-semibold text-foreground">
-            within 48 hours
-          </span>{" "}
-          of placing this order. Older receipts will be rejected — use a fresh
-          CBE or Telebirr payment for this checkout.
+      {/* ── Step 2: Payment ── */}
+      <section id="checkout-payment" className="checkout-step space-y-3">
+        <StepHeading number={2} title="Pay 50% advance" />
+        <p className="-mt-1 text-[12px] leading-relaxed text-muted-foreground">
+          Transfer{" "}
+          <span className="font-semibold text-foreground">{formatMoney(advanceAmount)}</span>{" "}
+          now and we verify it with the bank instantly. The rest is paid on{" "}
+          {fulfilmentType === "pickup" ? "pickup" : "delivery"}.
         </p>
 
-        {/* Bank / Telebirr Buttons with Logos and Official Colors */}
-        <div className="grid grid-cols-2 gap-3">
-          {/* CBE Button */}
-          <button
-            type="button"
-            onClick={() => setPaymentMethod("bank")}
-            className={cn(
-              "flex items-center gap-2.5 p-3 rounded-2xl border text-left transition-all cursor-pointer",
-              paymentMethod === "bank"
-                ? "border-[#6b1d7d] bg-[#6b1d7d]/5 ring-1 ring-[#6b1d7d] shadow-2xs"
-                : "border-border bg-card hover:bg-muted/40",
-            )}
-          >
-            <div className="relative size-9 shrink-0 rounded-xl overflow-hidden bg-white border border-border/80 p-0.5 flex items-center justify-center">
-              <Image
-                src="/cbe.png"
-                alt="Commercial Bank of Ethiopia"
-                fill
-                className="object-contain p-0.5"
-              />
-            </div>
-            <div className="min-w-0">
-              <span className="block text-xs font-bold leading-tight text-[#6b1d7d]">
-                CBE Bank
-              </span>
-              <span className="block text-[10px] text-muted-foreground leading-tight">
-                Bank Transfer
-              </span>
-            </div>
-          </button>
+        <div
+          className="payment-methods divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card"
+          role="radiogroup"
+        >
+          {methods.map((m) => {
+            const selected = paymentMethod === m.key;
+            return (
+              <div key={m.key} className="payment-method">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    haptic.select();
+                    setPaymentMethod(m.key);
+                  }}
+                  className="flex w-full items-center gap-3 p-3.5 text-left"
+                >
+                  <RadioDot checked={selected} />
+                  <span className="relative size-8 shrink-0 overflow-hidden rounded-lg border border-border/70 bg-white">
+                    <Image src={m.logo} alt="" fill sizes="32px" className="object-contain p-0.5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-semibold" style={{ color: m.accent }}>
+                      {m.name}
+                    </span>
+                    <span className="block text-[11px] text-muted-foreground">{m.sub}</span>
+                  </span>
+                </button>
 
-          {/* Telebirr Button */}
-          <button
-            type="button"
-            onClick={() => setPaymentMethod("telebirr")}
-            className={cn(
-              "flex items-center gap-2.5 p-3 rounded-2xl border text-left transition-all cursor-pointer",
-              paymentMethod === "telebirr"
-                ? "border-[#0072bc] bg-[#0072bc]/5 ring-1 ring-[#0072bc] shadow-2xs"
-                : "border-border bg-card hover:bg-muted/40",
-            )}
-          >
-            <div className="relative size-9 shrink-0 rounded-xl overflow-hidden bg-white border border-border/80 p-0.5 flex items-center justify-center">
-              <Image
-                src="/telebirr.png"
-                alt="Telebirr"
-                fill
-                className="object-contain p-0.5"
-              />
-            </div>
-            <div className="min-w-0">
-              <span className="block text-xs font-bold leading-tight text-[#0072bc]">
-                Telebirr
-              </span>
-              <span className="block text-[10px] text-muted-foreground leading-tight">
-                Mobile Wallet
-              </span>
-            </div>
-          </button>
+                <div
+                  className={cn(
+                    "grid transition-[grid-template-rows] duration-300 ease-out",
+                    selected ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+                  )}
+                >
+                  <div className="overflow-hidden">
+                    <div className="space-y-3 border-t border-border/60 bg-muted/40 p-3.5">
+                      <div className="flex items-center justify-between gap-3 rounded-xl bg-card px-3 py-2.5">
+                        <div className="min-w-0">
+                          <p className="text-[11px] text-muted-foreground">{m.accountLabel}</p>
+                          <p className="font-mono text-[15px] font-bold tracking-wide text-foreground">
+                            {m.accountValue}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">{m.holder}</p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="press h-8 shrink-0 gap-1 rounded-full px-3 text-[12px]"
+                          onClick={() => {
+                            haptic.tap();
+                            copyToClipboard(m.accountValue, m.key);
+                          }}
+                        >
+                          {m.copied ? (
+                            <Check className="size-3.5 text-emerald-600 animate-in zoom-in-50" />
+                          ) : (
+                            <Copy className="size-3.5" />
+                          )}
+                          {m.copied ? "Copied" : "Copy"}
+                        </Button>
+                      </div>
+
+                      {selected && (
+                        <div className="space-y-3">
+                          <label className="block space-y-1.5">
+                            <span className="text-[12px] font-medium text-foreground">
+                              Transaction ID
+                            </span>
+                            <input
+                              type="text"
+                              autoComplete="off"
+                              value={paymentEvidenceText}
+                              onChange={(e) => setPaymentEvidenceText(e.target.value)}
+                              placeholder={
+                                m.key === "bank" ? "e.g. FT24…" : "Telebirr transaction number"
+                              }
+                              className="h-11 w-full rounded-xl border border-border bg-card px-3 text-[14px] outline-none transition-shadow focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-ring/20"
+                            />
+                          </label>
+
+                          {evidencePreview ? (
+                            <div className="flex items-center gap-3 rounded-xl bg-card p-2 animate-in fade-in duration-300">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={evidencePreview}
+                                alt="Receipt preview"
+                                className="size-12 rounded-lg object-cover"
+                              />
+                              <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">
+                                {evidenceFile?.name}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={clearEvidenceFile}
+                                className="flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
+                                aria-label="Remove receipt"
+                              >
+                                <X className="size-4" />
+                              </button>
+                            </div>
+                          ) : (
+                            <label className="flex cursor-pointer items-center justify-center gap-1.5 py-1 text-[12px] font-medium text-primary">
+                              <UploadCloud className="size-4" />
+                              Or upload a receipt screenshot
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={handleFileChange}
+                                className="hidden"
+                              />
+                            </label>
+                          )}
+                        </div>
+                      )}
+                      <p className="text-[11px] leading-relaxed text-muted-foreground">
+                        Use a new transfer made for this order. Receipts older than 48 hours are rejected.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
+      </section>
 
-        {/* Account Information Card — only after method chosen */}
-        {paymentMethod === "bank" && (
-          <div className="rounded-2xl border border-border bg-card p-4 text-xs space-y-2.5 shadow-2xs">
-            <div className="flex items-center justify-between border-b border-border/60 pb-2">
-              <div className="flex items-center gap-2">
-                <div className="relative size-5 rounded overflow-hidden">
-                  <Image src="/cbe.png" alt="CBE" fill className="object-contain" />
-                </div>
-                <span className="font-semibold text-foreground">
-                  {paymentInfo?.bankAccount?.bankName ||
-                    "Commercial Bank of Ethiopia"}
-                </span>
-              </div>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6b1d7d] bg-[#6b1d7d]/10 px-2 py-0.5 rounded-full">
-                CBE
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center">
-              <span className="text-muted-foreground">Account Number:</span>
-              <div className="flex items-center gap-2">
-                <span className="font-mono font-bold text-foreground">
-                  {paymentInfo?.bankAccount?.accountNumber || "1000XXXXXXXX"}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-6 px-2 text-[10px] gap-1"
-                  onClick={() =>
-                    copyToClipboard(
-                      paymentInfo?.bankAccount?.accountNumber || "1000XXXXXXXX",
-                      "bank",
-                    )
-                  }
-                >
-                  {copiedBank ? (
-                    <>
-                      <Check className="size-3 text-primary" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="size-3" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-
-            <div className="flex justify-between items-center">
-              <span className="text-muted-foreground">Account Holder:</span>
-              <span className="font-semibold text-foreground">
-                {paymentInfo?.bankAccount?.accountName || "Medaf Skin Care"}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {paymentMethod === "telebirr" && (
-          <div className="rounded-2xl border border-border bg-card p-4 text-xs space-y-2.5 shadow-2xs">
-            <div className="flex items-center justify-between border-b border-border/60 pb-2">
-              <div className="flex items-center gap-2">
-                <div className="relative size-5 rounded overflow-hidden">
-                  <Image
-                    src="/telebirr.png"
-                    alt="Telebirr"
-                    fill
-                    className="object-contain"
-                  />
-                </div>
-                <span className="font-semibold text-foreground">
-                  Telebirr Account
-                </span>
-              </div>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#0072bc] bg-[#0072bc]/10 px-2 py-0.5 rounded-full">
-                Telebirr
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center">
-              <span className="text-muted-foreground">Phone Number:</span>
-              <div className="flex items-center gap-2">
-                <span className="font-mono font-bold text-foreground">
-                  {paymentInfo?.telebirr?.phoneNumber || "09XXXXXXXX"}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-6 px-2 text-[10px] gap-1"
-                  onClick={() =>
-                    copyToClipboard(
-                      paymentInfo?.telebirr?.phoneNumber || "09XXXXXXXX",
-                      "telebirr",
-                    )
-                  }
-                >
-                  {copiedTelebirr ? (
-                    <>
-                      <Check className="size-3 text-primary" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="size-3" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-
-            <div className="flex justify-between items-center">
-              <span className="text-muted-foreground">Account Name:</span>
-              <span className="font-semibold text-foreground">
-                {paymentInfo?.telebirr?.accountName || "Medaf Skin Care"}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Payment Evidence — only after CBE / Telebirr selected */}
-        {paymentMethod && (
-        <div className="space-y-2 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-          <span className="text-xs font-semibold text-foreground block">
-            Payment Evidence (required)
+      {/* ── Totals ── */}
+      <section id="checkout-totals" className="checkout-totals space-y-2 text-[13px]">
+        <div className="flex justify-between text-muted-foreground">
+          <span>Subtotal · {totalUnits} units</span>
+          <span className="tabular-nums">{formatMoney(subtotal)}</span>
+        </div>
+        <div className="flex justify-between text-muted-foreground">
+          <span>Delivery</span>
+          <span className="tabular-nums">{deliveryFeeLabel}</span>
+        </div>
+        <div className="flex justify-between border-t border-border pt-2 text-[15px] font-bold text-foreground">
+          <span>Total</span>
+          <span className="tabular-nums">{formatMoney(grandTotal)}</span>
+        </div>
+        <div className="flex justify-between text-muted-foreground">
+          <span>Due now (50%)</span>
+          <span className="tabular-nums font-semibold text-foreground">
+            {formatMoney(advanceAmount)}
           </span>
-          <p className="text-[10px] text-muted-foreground">
-            We verify with the bank before placing your order. Prefer pasting the
-            transaction number for fastest confirmation. If you upload a photo,
-            use <span className="font-semibold text-foreground">natural light</span>{" "}
-            so the receipt text is clear and readable.
-          </p>
-
-          <label className="flex flex-col items-center justify-center border-2 border-dashed border-border/80 hover:border-primary rounded-xl p-3.5 text-center cursor-pointer transition-colors bg-background">
-            <UploadCloud className="size-6 text-muted-foreground" />
-            <span className="text-xs font-semibold text-foreground mt-1">
-              {evidenceFile ? evidenceFile.name : "Upload Receipt Screenshot"}
-            </span>
-            <span className="text-[10px] text-muted-foreground">
-              PNG, JPG or WEBP up to 5MB
-            </span>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-          </label>
-
-          {evidencePreview && (
-            <div className="relative rounded-xl overflow-hidden border border-border max-h-32 w-fit">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={evidencePreview}
-                alt="Receipt Preview"
-                className="object-contain max-h-32 rounded-lg"
-              />
-              <button
-                type="button"
-                onClick={clearEvidenceFile}
-                className="absolute top-1.5 right-1.5 size-7 rounded-full bg-background/95 border border-border shadow-sm flex items-center justify-center text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors"
-                aria-label="Remove screenshot"
-              >
-                <X className="size-3.5" />
-              </button>
-            </div>
-          )}
-
-          <div className="flex items-center gap-2 text-xs text-muted-foreground pt-1">
-            <div className="h-px bg-border flex-1" />
-            <span className="text-[11px]">or enter transaction number</span>
-            <div className="h-px bg-border flex-1" />
-          </div>
-
-          <input
-            type="text"
-            value={paymentEvidenceText}
-            onChange={(e) => setPaymentEvidenceText(e.target.value)}
-            placeholder="E.g., FT2409… or Telebirr transaction number"
-            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs outline-none focus-visible:ring-1 focus-visible:ring-primary"
-          />
         </div>
-        )}
-      </div>
+        <div className="flex justify-between text-muted-foreground">
+          <span>Due on {fulfilmentType === "pickup" ? "pickup" : "delivery"}</span>
+          <span className="tabular-nums">{formatMoney(remainingAmount)}</span>
+        </div>
+      </section>
 
-      {/* Final Action Button */}
-      <Button
-        type="submit"
-        className="w-full h-12 text-sm font-semibold rounded-2xl shadow-sm gap-2"
-        disabled={submitting}
+      {/* ── Sticky pay bar ── */}
+      <div
+        id="checkout-pay-bar"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 animate-in slide-in-from-bottom-4 fade-in duration-500"
       >
-        <ShieldCheck className="size-4" />
-        {submitting ? "Verifying payment…" : "Place Order"}
-      </Button>
+        <div className="pointer-events-auto border-t border-border/70 bg-background/90 backdrop-blur-xl">
+          <div className="mx-auto max-w-lg px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:px-4">
+            <Button
+              type="submit"
+              className="press h-12 w-full gap-2 rounded-full text-[15px] font-semibold"
+              disabled={submitting || Boolean(blockedReason)}
+            >
+              {submitting ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Lock className="size-4" />
+              )}
+              {submitting ? "Verifying payment…" : `Pay ${formatMoney(advanceAmount)} now`}
+            </Button>
+            {blockedReason ? (
+              <p className="mt-1.5 flex items-center justify-center gap-1 text-center text-[11px] font-medium text-amber-700">
+                <AlertCircle className="size-3 shrink-0" />
+                {blockedReason}
+              </p>
+            ) : (
+              <p className="mt-1.5 flex items-center justify-center gap-1 text-[11px] text-muted-foreground">
+                <ShieldCheck className="size-3" />
+                Secure checkout · Order total {formatMoney(grandTotal)}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
     </form>
+  );
+}
+
+function StepHeading({ number, title }: { number: number; title: string }) {
+  return (
+    <h2 className="checkout-step-heading flex items-center gap-2.5 text-[15px] font-semibold text-foreground">
+      <span className="flex size-6 items-center justify-center rounded-full bg-foreground text-[12px] font-bold text-background">
+        {number}
+      </span>
+      {title}
+    </h2>
+  );
+}
+
+function RadioDot({ checked }: { checked: boolean }) {
+  return (
+    <span
+      className={cn(
+        "mt-0.5 flex size-[18px] shrink-0 items-center justify-center rounded-full border-2 transition-colors duration-200",
+        checked ? "border-foreground" : "border-muted-foreground/40",
+      )}
+      aria-hidden
+    >
+      <span
+        className={cn(
+          "size-2 rounded-full bg-foreground transition-transform duration-200",
+          checked ? "scale-100" : "scale-0",
+        )}
+      />
+    </span>
   );
 }

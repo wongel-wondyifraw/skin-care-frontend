@@ -33,6 +33,7 @@ import {
   type SkinType,
   type SortMode,
   type StockFilter,
+  type ProductTypeFilter,
   type ViewMode,
 } from "./types";
 import { uploadImage } from "./upload";
@@ -55,6 +56,7 @@ function ProductsPageContent() {
   const [filterCategory, setFilterCategory] = useState("");
   const [filterSkinType, setFilterSkinType] = useState("");
   const [filterStock, setFilterStock] = useState<StockFilter>("all");
+  const [filterType, setFilterType] = useState<ProductTypeFilter>("all");
   const [sortMode, setSortMode] = useState<SortMode>("name");
   const [page, setPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -149,6 +151,7 @@ function ProductsPageContent() {
     if (filterCategory) params.set("categoryId", filterCategory);
     if (filterSkinType) params.set("skinTypeId", filterSkinType);
     if (filterStock !== "all") params.set("stock", filterStock);
+    if (filterType !== "all") params.set("productType", filterType);
     params.set("sort", sortMode);
 
       try {
@@ -190,6 +193,7 @@ function ProductsPageContent() {
     filterCategory,
     filterSkinType,
     filterStock,
+    filterType,
     sortMode,
     refreshKey,
     reconnectKey,
@@ -240,7 +244,11 @@ function ProductsPageContent() {
   );
 
   const filtersActive =
-    !!search.trim() || !!filterCategory || !!filterSkinType || filterStock !== "all";
+    !!search.trim() ||
+    !!filterCategory ||
+    !!filterSkinType ||
+    filterStock !== "all" ||
+    filterType !== "all";
   const initialLoading = (refsLoading || listLoading) && products.length === 0 && total === 0;
 
   const clearFilters = useCallback(() => {
@@ -248,6 +256,7 @@ function ProductsPageContent() {
     setFilterCategory("");
     setFilterSkinType("");
     setFilterStock("all");
+    setFilterType("all");
     setPage(1);
   }, []);
 
@@ -356,7 +365,8 @@ function ProductsPageContent() {
           image: up.url,
           assetId: up.assetId,
           categoryId: form.categoryId || undefined,
-          skinTypeIds: form.skinTypeIds,
+          isSkincare: form.isSkincare,
+          skinTypeIds: form.isSkincare ? form.skinTypeIds : [],
           stock: form.hasVariants ? undefined : parseInt(form.stock, 10) || 0,
           price: parseFloat(form.price) || 0,
           hasVariants: form.hasVariants,
@@ -432,6 +442,7 @@ function ProductsPageContent() {
       );
       setEditTarget(prod);
       setEditForm({
+        isSkincare: prod.isSkincare !== false,
         name: prod.name,
         brand: prod.brand ?? "",
         description: prod.description ?? "",
@@ -548,7 +559,8 @@ function ProductsPageContent() {
             : parseInt(editForm.stock, 10) || 0,
           price: parseFloat(editForm.price) || 0,
           categoryId: editForm.categoryId || undefined,
-          skinTypeIds: editForm.skinTypeIds,
+          isSkincare: editForm.isSkincare,
+          skinTypeIds: editForm.isSkincare ? editForm.skinTypeIds : [],
           hasVariants: editForm.hasVariants,
           variants: variantsPayload,
         }),
@@ -640,6 +652,11 @@ function ProductsPageContent() {
     setPage(1);
   }, []);
 
+  const handleFilterTypeChange = useCallback((value: ProductTypeFilter) => {
+    setFilterType(value);
+    setPage(1);
+  }, []);
+
   const handleSortModeChange = useCallback((value: SortMode) => {
     setSortMode(value);
     setPage(1);
@@ -667,6 +684,8 @@ function ProductsPageContent() {
           onFilterSkinTypeChange={handleFilterSkinTypeChange}
           filterStock={filterStock}
           onFilterStockChange={handleFilterStockChange}
+          filterType={filterType}
+          onFilterTypeChange={handleFilterTypeChange}
           sortMode={sortMode}
           onSortModeChange={handleSortModeChange}
           viewMode={viewMode}

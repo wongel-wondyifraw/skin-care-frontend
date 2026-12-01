@@ -163,7 +163,7 @@ export default function ShopCatalogPage() {
         <Skeleton className="h-8 w-full max-w-sm" />
         <div className="grid grid-cols-2 gap-2.5">
           {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="aspect-[3/4] w-full rounded-2xl" />
+            <Skeleton key={i} className="aspect-[4/5] w-full rounded-2xl" />
           ))}
         </div>
       </div>
@@ -223,7 +223,7 @@ export default function ShopCatalogPage() {
       {listLoading ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5" aria-busy="true">
           {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="aspect-[3/4] w-full rounded-2xl" />
+            <Skeleton key={i} className="aspect-[4/5] w-full rounded-2xl" />
           ))}
         </div>
       ) : products.length === 0 ? (
@@ -238,6 +238,7 @@ export default function ShopCatalogPage() {
                 key={prod.id}
                 prod={prod}
                 priority={index < 4}
+                index={index}
                 onAddToCart={handleAddToCart}
                 onOrderNow={handleOrderNow}
               />

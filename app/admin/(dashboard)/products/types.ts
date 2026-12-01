@@ -46,10 +46,13 @@ export interface Product {
   discountEndsAt?: string | null;
   hasVariants?: boolean;
   variants?: ProductVariant[];
+  /** false = general merchandise (no skin types). */
+  isSkincare?: boolean;
   createdAt: string;
 }
 
 export type StockFilter = "all" | "in_stock" | "low_stock" | "out_of_stock";
+export type ProductTypeFilter = "all" | "skincare" | "general";
 export type ViewMode = "table" | "tiles";
 export type SortMode = "name" | "recent";
 
@@ -65,6 +68,8 @@ export type VariantFormItem = {
 };
 
 export type ProductForm = {
+  /** Skincare products get skin-type matching; general merchandise does not. */
+  isSkincare: boolean;
   name: string;
   brand: string;
   description: string;
@@ -80,6 +85,7 @@ export const VIEW_MODE_KEY = "productsViewMode";
 
 export function emptyForm(): ProductForm {
   return {
+    isSkincare: true,
     name: "",
     brand: "",
     description: "",
@@ -93,6 +99,7 @@ export function emptyForm(): ProductForm {
 }
 
 export function productSkinLabels(prod: Product): string {
+  if (prod.isSkincare === false) return "General merchandise";
   if (prod.skinTypes?.length) return prod.skinTypes.map((s) => s.name).join(", ");
   return prod.skinType?.name ?? "All";
 }

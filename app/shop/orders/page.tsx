@@ -11,6 +11,7 @@ import {
   CreditCard,
   Copy,
   Check,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -562,9 +563,10 @@ export default function ShopOrdersPage() {
               <button
                 type="button"
                 onClick={() => setPayingOrder(null)}
-                className="text-muted-foreground hover:text-foreground text-sm font-bold p-1"
+                aria-label="Close"
+                className="flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                ✕
+                <X className="size-4" />
               </button>
             </div>
 

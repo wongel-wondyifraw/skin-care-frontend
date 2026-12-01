@@ -1,5 +1,12 @@
+const moneyFormatter = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** e.g. 15600 → "15,600.00 ETB" (grouped thousands for scannability). */
 export function formatMoney(amount: number): string {
-  return `${Number(amount).toFixed(2)} ETB`;
+  const n = Number(amount);
+  return `${moneyFormatter.format(Number.isFinite(n) ? n : 0)} ETB`;
 }
 
 export function formatDate(iso: string): string {

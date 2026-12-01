@@ -97,10 +97,10 @@ function sleep(ms: number) {
 function hideTelegramBottomButtons(webApp: TelegramWebApp | null) {
   if (!webApp) return;
   try {
+    // Only hide — passing an empty `text` makes Telegram log
+    // "Bottom button text is required" on every call.
     webApp.MainButton?.hide?.();
     webApp.SecondaryButton?.hide?.();
-    webApp.MainButton?.setParams?.({ is_visible: false, text: "" });
-    webApp.SecondaryButton?.setParams?.({ is_visible: false, text: "" });
   } catch {
     // ignore
   }

@@ -12,6 +12,10 @@ function proxyTarget() {
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   images: {
+    // Next 16 refuses to optimize images that resolve to private IPs. In local
+    // dev, product uploads are served by the backend on localhost:4000, so
+    // every product image 400'd. Allow it in dev only — never in production.
+    dangerouslyAllowLocalIP: process.env.NODE_ENV !== "production",
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 60 * 60 * 24 * 30,
     remotePatterns: [

@@ -33,12 +33,8 @@ function hideBottomButtons(webApp: unknown) {
   for (const btn of [wa.MainButton, wa.SecondaryButton, wa.BottomButton]) {
     if (!btn) continue;
     try {
-      btn.setParams?.({
-        is_visible: false,
-        isVisible: false,
-        text: "",
-      });
-      btn.hide?.();
+      // hide() only — an empty `text` param triggers Telegram console errors.
+      if (btn.isVisible !== false) btn.hide?.();
     } catch {
       // ignore
     }
