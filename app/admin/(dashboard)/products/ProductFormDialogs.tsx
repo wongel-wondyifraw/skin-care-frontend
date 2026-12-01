@@ -59,12 +59,12 @@ function FormSection({
 }) {
   return (
     <section className="product-form-section space-y-3">
-      <div className="flex items-end justify-between gap-2">
-        <div>
+      <div className="space-y-0.5">
+        <div className="flex min-h-6 items-center justify-between gap-3">
           <h3 className="text-[13px] font-semibold text-foreground">{title}</h3>
-          {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+          {aside}
         </div>
-        {aside}
+        {hint && <p className="text-[11px] leading-snug text-muted-foreground">{hint}</p>}
       </div>
       {children}
     </section>
@@ -217,7 +217,7 @@ function ProductFormFields({
     <div className="product-form flex flex-col gap-6">
       {/* ── Product type ── */}
       <FormSection title="Product type">
-        <div className="product-type-toggle grid grid-cols-2 gap-2" role="radiogroup">
+        <div className="product-type-toggle grid grid-cols-1 gap-2 min-[420px]:grid-cols-2" role="radiogroup">
           {(
             [
               {
@@ -269,8 +269,8 @@ function ProductFormFields({
 
       {/* ── Basics ── */}
       <FormSection title="Basics">
-        <div className="flex gap-4">
-          <div className="space-y-1">
+        <div className="flex flex-col gap-4 sm:flex-row">
+          <div className="flex items-center gap-3 sm:block sm:space-y-1">
             <ImagePickerTile
               id={`${idPrefix}-image`}
               previewUrl={imagePreview}
@@ -278,8 +278,8 @@ function ProductFormFields({
               onSelect={onImageSelect}
               label={requireImage ? "Main photo (required)" : "Main photo"}
             />
-            <p className="w-28 text-center text-[10px] text-muted-foreground">
-              JPG, PNG or WebP · auto-optimised
+            <p className="text-[11px] leading-snug text-muted-foreground sm:w-28 sm:text-center sm:text-[10px]">
+              JPG, PNG or WebP. Auto-resized &amp; optimised.
             </p>
           </div>
           <div className="min-w-0 flex-1 space-y-3">
@@ -290,11 +290,12 @@ function ProductFormFields({
                 placeholder={form.isSkincare ? "e.g. Hydrating Cleanser" : "e.g. Makeup Brush Set"}
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                className="h-11 sm:h-9"
                 required
                 data-autofocus
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor={`${idPrefix}-brand`}>
                   Brand <span className="font-normal text-muted-foreground">(optional)</span>
@@ -304,6 +305,7 @@ function ProductFormFields({
                   placeholder="e.g. Medaf"
                   value={form.brand}
                   onChange={(e) => setForm((f) => ({ ...f, brand: e.target.value }))}
+                  className="h-11 sm:h-9"
                 />
               </div>
               <div className="space-y-1.5">
@@ -355,6 +357,8 @@ function ProductFormFields({
               placeholder="0.00"
               value={form.price}
               onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+              inputMode="decimal"
+              className="h-11 sm:h-9"
             />
           </div>
           <div className="space-y-1.5">
@@ -371,7 +375,7 @@ function ProductFormFields({
               disabled={form.hasVariants}
               value={form.hasVariants ? String(variantStock) : form.stock}
               onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
-              className={form.hasVariants ? "cursor-not-allowed bg-muted/50" : ""}
+              className={cn("h-11 sm:h-9", form.hasVariants && "cursor-not-allowed bg-muted/50")}
             />
           </div>
         </div>
@@ -495,7 +499,7 @@ function VariantSection({
           >
             <span
               className={cn(
-                "absolute top-0.5 size-4 rounded-full bg-white shadow transition-transform",
+                "absolute left-0 top-0.5 size-4 rounded-full bg-white shadow transition-transform",
                 form.hasVariants ? "translate-x-4" : "translate-x-0.5",
               )}
             />
@@ -511,102 +515,116 @@ function VariantSection({
             return (
               <div
                 key={index}
-                className="variant-card relative flex gap-3 rounded-xl border border-border bg-muted/20 p-3 animate-in fade-in slide-in-from-top-1 duration-200"
+                className="variant-card space-y-3 rounded-xl border border-border bg-muted/20 p-3 animate-in fade-in slide-in-from-top-1 duration-200"
               >
-                <ImagePickerTile
-                  id={`${idPrefix}-variant-${index}-image`}
-                  size="sm"
-                  file={variant.imageFile}
-                  savedUrl={variant.image}
-                  onSelect={(file) => updateVariant(index, { imageFile: file })}
-                  onClear={() => updateVariant(index, { imageFile: null, image: null })}
-                  label="Variant photo"
-                />
-
-                <div className="min-w-0 flex-1 space-y-2.5">
-                  <div className="flex items-center gap-2">
+                <div className="flex items-start gap-3">
+                  <ImagePickerTile
+                    id={`${idPrefix}-variant-${index}-image`}
+                    size="sm"
+                    file={variant.imageFile}
+                    savedUrl={variant.image}
+                    onSelect={(file) => updateVariant(index, { imageFile: file })}
+                    onClear={() => updateVariant(index, { imageFile: null, image: null })}
+                    label="Photo"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Variant {index + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeVariant(index)}
+                        aria-label={`Remove variant ${index + 1}`}
+                        className="ml-auto -mr-1 flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive sm:size-8"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
                     <Input
-                      aria-label={`Variant ${index + 1} label`}
+                      aria-label={`Variant ${index + 1} name`}
                       placeholder={
                         variant.variantType === "size" ? "e.g. 100 ml" : "e.g. Rose Pink"
                       }
                       value={variant.label}
                       onChange={(e) => updateVariant(index, { label: e.target.value })}
-                      className="h-8 text-sm"
+                      className="h-11 sm:h-9"
                       required
                     />
-                    <button
-                      type="button"
-                      onClick={() => removeVariant(index)}
-                      aria-label={`Remove variant ${index + 1}`}
-                      className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
                   </div>
+                </div>
 
-                  <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Variant type">
-                    {VARIANT_TYPES.map(({ value, label, Icon }) => {
-                      const active = variant.variantType === value;
-                      return (
-                        <button
-                          key={value}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => updateVariant(index, { variantType: value })}
-                          className={cn(
-                            "flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] transition-colors",
-                            active
-                              ? "border-foreground bg-foreground text-background"
-                              : "border-border text-muted-foreground hover:text-foreground",
-                          )}
-                        >
-                          <Icon className="size-3" />
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                {/* One swipeable row of type chips on phones; wraps on desktop */}
+                <div
+                  className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+                  role="radiogroup"
+                  aria-label="Variant type"
+                >
+                  {VARIANT_TYPES.map(({ value, label, Icon }) => {
+                    const active = variant.variantType === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => updateVariant(index, { variantType: value })}
+                        className={cn(
+                          "flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors sm:h-7 sm:px-2.5 sm:text-[11px]",
+                          active
+                            ? "border-foreground bg-foreground text-background"
+                            : "border-border bg-background text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        <Icon className="size-3.5 sm:size-3" />
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-                  <div className="grid grid-cols-[auto_1fr_1fr] items-end gap-2">
-                    {isColorOrShade ? (
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Swatch</Label>
-                        <input
-                          type="color"
-                          aria-label="Swatch color"
-                          value={variant.colorHex || "#c9a27e"}
-                          onChange={(e) => updateVariant(index, { colorHex: e.target.value })}
-                          className="h-8 w-10 cursor-pointer rounded-md border border-border bg-transparent p-0.5"
-                        />
-                      </div>
-                    ) : (
-                      <span />
-                    )}
+                <div
+                  className={cn(
+                    "grid gap-2",
+                    isColorOrShade ? "grid-cols-[auto_1fr_1fr]" : "grid-cols-2",
+                  )}
+                >
+                  {isColorOrShade && (
                     <div className="space-y-1">
-                      <Label className="text-[11px] text-muted-foreground">Price +/− (ETB)</Label>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        placeholder="0"
-                        value={variant.priceAdjustment}
-                        onChange={(e) => updateVariant(index, { priceAdjustment: e.target.value })}
-                        className="h-8 text-sm"
+                      <Label className="text-[11px] text-muted-foreground">Swatch</Label>
+                      <input
+                        type="color"
+                        aria-label="Swatch color"
+                        value={variant.colorHex || "#c9a27e"}
+                        onChange={(e) => updateVariant(index, { colorHex: e.target.value })}
+                        className="h-11 w-12 cursor-pointer rounded-md border border-border bg-transparent p-1 sm:h-9"
                       />
                     </div>
-                    <div className="space-y-1">
-                      <Label className="text-[11px] text-muted-foreground">Stock</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        placeholder="0"
-                        value={variant.stock}
-                        onChange={(e) => updateVariant(index, { stock: e.target.value })}
-                        className="h-8 text-sm"
-                        required
-                      />
-                    </div>
+                  )}
+                  <div className="min-w-0 space-y-1">
+                    <Label className="text-[11px] text-muted-foreground">Price ± ETB</Label>
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      step="0.01"
+                      placeholder="0"
+                      value={variant.priceAdjustment}
+                      onChange={(e) => updateVariant(index, { priceAdjustment: e.target.value })}
+                      className="h-11 sm:h-9"
+                    />
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <Label className="text-[11px] text-muted-foreground">Stock</Label>
+                    <Input
+                      type="number"
+                      inputMode="numeric"
+                      min="0"
+                      placeholder="0"
+                      value={variant.stock}
+                      onChange={(e) => updateVariant(index, { stock: e.target.value })}
+                      className="h-11 sm:h-9"
+                      required
+                    />
                   </div>
                 </div>
               </div>
@@ -620,7 +638,7 @@ function VariantSection({
               size="sm"
               onClick={addVariant}
               disabled={form.variants.length >= MAX_VARIANTS}
-              className="h-8 gap-1 text-xs"
+              className="h-10 gap-1 text-xs sm:h-8"
             >
               <Plus className="size-3.5" />
               Add variant
@@ -632,6 +650,91 @@ function VariantSection({
         </div>
       )}
     </FormSection>
+  );
+}
+
+/**
+ * Product editor container: a centred dialog on desktop, a full-screen sheet
+ * on phones. Header and action bar stay pinned; only the form body scrolls.
+ */
+function ProductEditorShell({
+  open,
+  onClose,
+  title,
+  onSubmit,
+  busy,
+  submitLabel,
+  busyLabel,
+  error,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  onSubmit: (e: FormEvent) => void;
+  busy: boolean;
+  submitLabel: string;
+  busyLabel: string;
+  error: string | null;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (!v) onClose();
+      }}
+    >
+      <DialogContent
+        className={cn(
+          "product-editor flex flex-col gap-0 overflow-hidden p-0",
+          "sm:max-h-[92vh] sm:max-w-2xl",
+          // Phones: full-screen sheet that slides up
+          "max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:w-full max-sm:max-w-none",
+          "max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0",
+          "max-sm:data-[state=open]:slide-in-from-bottom-10",
+        )}
+      >
+        <DialogHeader className="product-editor-header shrink-0 border-b border-border px-4 py-3.5 pr-12 text-left sm:px-6">
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div
+            data-dialog-body
+            className="product-editor-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6"
+          >
+            {children}
+          </div>
+          <div className="product-editor-actions shrink-0 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:px-6">
+            {error && (
+              <p
+                className="mb-2.5 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive animate-in fade-in duration-200"
+                role="alert"
+              >
+                {error}
+              </p>
+            )}
+            <div className="flex gap-2 sm:justify-end">
+              <Button
+                variant="outline"
+                type="button"
+                onClick={onClose}
+                className="h-11 flex-1 sm:h-9 sm:flex-none"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={busy}
+                className="h-11 flex-[2] sm:h-9 sm:flex-none sm:px-5"
+              >
+                {busy ? busyLabel : submitLabel}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -708,84 +811,52 @@ export function ProductFormDialogs({
 }: ProductFormDialogsProps) {
   return (
     <>
-      <Dialog
+      <ProductEditorShell
         open={modalOpen}
-        onOpenChange={(v) => {
-          if (!v) onCloseCreate();
-        }}
+        onClose={onCloseCreate}
+        title="Create product"
+        onSubmit={onCreate}
+        busy={busy}
+        submitLabel="Save product"
+        busyLabel="Saving…"
+        error={formError}
       >
-        <DialogContent className="sm:max-w-2xl max-h-[92vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Create Product</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={onCreate}>
-            <ProductFormFields
-              idPrefix="create"
-              form={form}
-              setForm={setForm}
-              categoryOptions={formCategoryOptions}
-              skinTypes={skinTypes}
-              imagePreview={imagePreview}
-              onImageSelect={onCreateImageSelect}
-              requireImage
-            />
-            {formError && (
-              <p className="mt-3 text-sm text-destructive" role="alert">
-                {formError}
-              </p>
-            )}
-            <DialogFooter className="mt-5 gap-2 sm:gap-2">
-              <Button variant="outline" type="button" onClick={onCloseCreate}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={busy}>
-                {busy ? "Saving…" : "Save"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+        <ProductFormFields
+          idPrefix="create"
+          form={form}
+          setForm={setForm}
+          categoryOptions={formCategoryOptions}
+          skinTypes={skinTypes}
+          imagePreview={imagePreview}
+          onImageSelect={onCreateImageSelect}
+          requireImage
+        />
+      </ProductEditorShell>
 
-      <Dialog
+      <ProductEditorShell
         open={!!editTarget}
-        onOpenChange={(v) => {
-          if (!v) onCloseEdit();
-        }}
+        onClose={onCloseEdit}
+        title="Edit product"
+        onSubmit={onEdit}
+        busy={editBusy}
+        submitLabel="Save changes"
+        busyLabel="Updating…"
+        error={editError}
       >
-        <DialogContent className="sm:max-w-2xl max-h-[92vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Edit Product</DialogTitle>
-          </DialogHeader>
-          {editTarget && (
-            <form onSubmit={onEdit}>
-              <ProductFormFields
-                idPrefix="edit"
-                form={editForm}
-                setForm={setEditForm}
-                categoryOptions={formCategoryOptions}
-                skinTypes={skinTypes}
-                imagePreview={editImagePreview}
-                currentImage={editTarget.image}
-                currentName={editTarget.name}
-                onImageSelect={onEditImageSelect}
-              />
-              {editError && (
-                <p className="mt-3 text-sm text-destructive" role="alert">
-                  {editError}
-                </p>
-              )}
-              <DialogFooter className="mt-5 gap-2 sm:gap-2">
-                <Button variant="outline" type="button" onClick={onCloseEdit}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={editBusy}>
-                  {editBusy ? "Updating…" : "Update"}
-                </Button>
-              </DialogFooter>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
+        {editTarget && (
+          <ProductFormFields
+            idPrefix="edit"
+            form={editForm}
+            setForm={setEditForm}
+            categoryOptions={formCategoryOptions}
+            skinTypes={skinTypes}
+            imagePreview={editImagePreview}
+            currentImage={editTarget.image}
+            currentName={editTarget.name}
+            onImageSelect={onEditImageSelect}
+          />
+        )}
+      </ProductEditorShell>
 
       <Dialog
         open={!!restockTarget}

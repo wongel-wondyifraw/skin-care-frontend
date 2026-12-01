@@ -63,6 +63,13 @@ function DialogContent({
     onOpenAutoFocus?.(event)
     if (event.defaultPrevented) return
     const root = event.currentTarget as HTMLElement | null
+    // On touch screens, focusing an input pops the keyboard over half the
+    // dialog before the user has read it — focus the dialog itself instead.
+    if (window.matchMedia?.("(pointer: coarse)").matches) {
+      event.preventDefault()
+      root?.focus({ preventScroll: true })
+      return
+    }
     const target = root?.querySelector<HTMLElement>("[data-autofocus]")
     if (target) {
       event.preventDefault()

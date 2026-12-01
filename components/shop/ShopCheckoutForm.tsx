@@ -14,6 +14,7 @@ import {
   AlertCircle,
   Copy,
   ChevronDown,
+  ChevronRight,
   ShieldCheck,
   Loader2,
   LocateFixed,
@@ -107,9 +108,9 @@ export function ShopCheckoutForm({
   const [fulfilmentType, setFulfilmentType] =
     useState<FulfilmentType>("delivery");
   const [address, setAddress] = useState(defaultAddress ?? "");
-  const [isEditingAddress, setIsEditingAddress] = useState(
-    !defaultAddress || !defaultAddress.trim() || !defaultLat || !defaultLon,
-  );
+  // The address editor (search + map) starts closed; it opens on tap, or
+  // automatically if the customer tries to pay without a delivery location.
+  const [isEditingAddress, setIsEditingAddress] = useState(false);
   const [customerLat, setCustomerLat] = useState<number | undefined>(defaultLat ?? undefined);
   const [customerLon, setCustomerLon] = useState<number | undefined>(defaultLon ?? undefined);
   const [deliveryFee, setDeliveryFee] = useState<number>(0);
@@ -179,9 +180,6 @@ export function ShopCheckoutForm({
       setAddress(defaultAddress.trim());
       setCustomerLat(defaultLat);
       setCustomerLon(defaultLon);
-      setIsEditingAddress(false);
-    } else {
-      setIsEditingAddress(true);
     }
   }, [defaultAddress, defaultLat, defaultLon]);
 
@@ -799,23 +797,47 @@ export function ShopCheckoutForm({
             key="delivery"
             className="space-y-3 animate-in fade-in slide-in-from-bottom-1 duration-300"
           >
-            {!isEditingAddress && customerLat && customerLon ? (
+            {!isEditingAddress ? (
               <button
+                id="delivery-address-row"
                 type="button"
-                onClick={() => setIsEditingAddress(true)}
-                className="press flex w-full items-start gap-3 rounded-2xl border border-border bg-card p-3.5 text-left transition-colors hover:border-foreground/30"
+                onClick={() => {
+                  haptic.tap();
+                  setIsEditingAddress(true);
+                }}
+                className={cn(
+                  "press flex w-full items-center gap-3 rounded-2xl border bg-card p-3.5 text-left transition-colors hover:border-foreground/30",
+                  needsLocation ? "border-dashed border-primary/50" : "border-border",
+                )}
               >
-                <MapPin className="mt-0.5 size-4 shrink-0 text-primary" />
+                <span
+                  className={cn(
+                    "flex size-9 shrink-0 items-center justify-center rounded-full",
+                    needsLocation ? "bg-primary/10 text-primary" : "bg-muted text-foreground",
+                  )}
+                >
+                  <MapPin className="size-4" />
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[11px] text-muted-foreground">
-                    Deliver to
+                    {needsLocation ? "Delivery location" : "Deliver to"}
                   </span>
                   <span className="mt-0.5 block text-[13px] font-medium leading-snug text-foreground line-clamp-2">
-                    {addressTitle}
+                    {needsLocation
+                      ? address.trim() && address !== "Your location"
+                        ? address
+                        : "Add your delivery location"
+                      : addressTitle}
                   </span>
+                  {needsLocation && (
+                    <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                      Pin it on the map to see the delivery fee
+                    </span>
+                  )}
                 </span>
-                <span className="shrink-0 text-[12px] font-semibold text-primary">
-                  Change
+                <span className="flex shrink-0 items-center text-[12px] font-semibold text-primary">
+                  {needsLocation ? "Add" : "Change"}
+                  <ChevronRight className="size-4" />
                 </span>
               </button>
             ) : (
@@ -824,17 +846,27 @@ export function ShopCheckoutForm({
                   <p className="text-[13px] font-semibold text-foreground">
                     Where should we deliver?
                   </p>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 gap-1 rounded-full px-2.5 text-[12px] text-primary"
-                    disabled={locating}
-                    onClick={() => void handleMyLocation()}
-                  >
-                    <LocateFixed className={cn("size-3.5", locating && "animate-spin")} />
-                    {locating ? "Locating…" : "Use my location"}
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 gap-1 rounded-full px-2.5 text-[12px] text-primary"
+                      disabled={locating}
+                      onClick={() => void handleMyLocation()}
+                    >
+                      <LocateFixed className={cn("size-3.5", locating && "animate-spin")} />
+                      {locating ? "Locating…" : "Use my location"}
+                    </Button>
+                    <button
+                      type="button"
+                      aria-label="Close address editor"
+                      onClick={() => setIsEditingAddress(false)}
+                      className="flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
                 </div>
 
                 <LocationSearch
@@ -887,14 +919,17 @@ export function ShopCheckoutForm({
 
             <div className="flex items-center justify-between gap-3 px-1 text-[12px]">
               <span className="text-muted-foreground">{deliveryMeta}</span>
-              <span
-                className={cn(
-                  "shrink-0 font-semibold tabular-nums",
-                  outOfBounds && !needsLocation ? "text-destructive" : "text-foreground",
-                )}
-              >
-                {deliveryFeeLabel}
-              </span>
+              {/* The address row above already prompts for a location. */}
+              {!(needsLocation && deliveryFeeLabel === "Add location") && (
+                <span
+                  className={cn(
+                    "shrink-0 font-semibold tabular-nums",
+                    outOfBounds && !needsLocation ? "text-destructive" : "text-foreground",
+                  )}
+                >
+                  {deliveryFeeLabel}
+                </span>
+              )}
             </div>
             {outOfBounds && !needsLocation && (
               <p className="flex items-start gap-2 rounded-xl bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
