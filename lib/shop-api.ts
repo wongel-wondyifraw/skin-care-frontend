@@ -188,6 +188,30 @@ export async function shopLoginWithTelegramId(telegramId: number) {
   return data.customer;
 }
 
+export type ShopRegistrationInput = {
+  telegramId?: number;
+  initData?: string;
+  fullName: string;
+  telegramUsername?: string;
+  phone: string;
+  address: string;
+  locationLat?: number;
+  locationLon?: number;
+};
+
+/** Mini App sign-up — creates the customer and starts a shop session. */
+export async function shopRegister(input: ShopRegistrationInput) {
+  const data = await shopFetch<{
+    accessToken: string;
+    customer: ShopCustomer;
+  }>("/shop/auth/register", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  setShopToken(data.accessToken);
+  return data.customer;
+}
+
 export async function shopFetchMe() {
   return shopFetch<ShopCustomer>("/shop/me");
 }

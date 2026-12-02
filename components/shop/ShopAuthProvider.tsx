@@ -2,12 +2,14 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
+import dynamic from "next/dynamic";
 import {
   clearShopToken,
   getShopToken,
@@ -17,15 +19,25 @@ import {
   ShopApiError,
 } from "@/lib/shop-api";
 
-type TelegramWebAppUser = {
+export type TelegramWebAppUser = {
   id: number;
   first_name?: string;
   last_name?: string;
   username?: string;
 };
 
-type TelegramWebApp = {
+type TelegramContactResult = {
+  responseUnsafe?: { contact?: { phone_number?: string } };
+};
+
+export type TelegramWebApp = {
   initData: string;
+  version?: string;
+  isVersionAtLeast?: (version: string) => boolean;
+  /** Bot API 6.9+: asks the user to share their phone number. */
+  requestContact?: (
+    callback?: (shared: boolean, result?: TelegramContactResult) => void,
+  ) => void;
   initDataUnsafe?: {
     user?: TelegramWebAppUser;
     query_id?: string;
@@ -74,13 +86,42 @@ declare global {
   }
 }
 
+type ShopAuthStatus = "loading" | "ready" | "error" | "unregistered";
+
+/** Who is signing up — read from Telegram when the shop opens. */
+export type ShopRegistrationContext = {
+  telegramId: number;
+  initData: string;
+  user: TelegramWebAppUser | null;
+};
+
 type ShopAuthState = {
-  status: "loading" | "ready" | "error";
+  status: ShopAuthStatus;
   customer: ShopCustomer | null;
   error: string | null;
   webApp: TelegramWebApp | null;
   retry: () => void;
 };
+
+/** Login answered 403: this Telegram account has no customer record yet. */
+class NotRegisteredError extends Error {
+  constructor(
+    readonly registration: ShopRegistrationContext,
+    readonly webApp: TelegramWebApp | null,
+  ) {
+    super("Not registered");
+    this.name = "NotRegisteredError";
+  }
+}
+
+// Loaded only for people who still need to sign up.
+const ShopRegistrationWizard = dynamic(
+  () =>
+    import("@/components/shop/ShopRegistrationWizard").then(
+      (m) => m.ShopRegistrationWizard,
+    ),
+  { ssr: false },
+);
 
 const ShopAuthContext = createContext<ShopAuthState | null>(null);
 
@@ -215,8 +256,22 @@ async function authenticate(): Promise<{
 
   const telegramId = await resolveTelegramId(webApp);
   if (telegramId) {
-    const customer = await shopLoginWithTelegramId(telegramId);
-    return { customer, webApp };
+    try {
+      const customer = await shopLoginWithTelegramId(telegramId);
+      return { customer, webApp };
+    } catch (err) {
+      if (err instanceof ShopApiError && err.status === 403) {
+        throw new NotRegisteredError(
+          {
+            telegramId,
+            initData: webApp?.initData?.trim() ?? "",
+            user: webApp?.initDataUnsafe?.user ?? null,
+          },
+          webApp,
+        );
+      }
+      throw err;
+    }
   }
 
   if (!webApp) {
@@ -233,7 +288,9 @@ async function authenticate(): Promise<{
 }
 
 export function ShopAuthProvider({ children }: { children: ReactNode }) {
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [status, setStatus] = useState<ShopAuthStatus>("loading");
+  const [registration, setRegistration] =
+    useState<ShopRegistrationContext | null>(null);
   const [customer, setCustomer] = useState<ShopCustomer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [webApp, setWebApp] = useState<TelegramWebApp | null>(null);
@@ -255,6 +312,12 @@ export function ShopAuthProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         clearShopToken();
         setCustomer(null);
+        if (err instanceof NotRegisteredError) {
+          setWebApp(err.webApp);
+          setRegistration(err.registration);
+          setStatus("unregistered");
+          return;
+        }
         setWebApp(window.Telegram?.WebApp ?? null);
         setStatus("error");
         setError(
@@ -281,7 +344,24 @@ export function ShopAuthProvider({ children }: { children: ReactNode }) {
     [status, customer, error, webApp],
   );
 
+  const handleRegistered = useCallback((registered: ShopCustomer) => {
+    setCustomer(registered);
+    setRegistration(null);
+    setError(null);
+    setStatus("ready");
+  }, []);
+
   return (
-    <ShopAuthContext.Provider value={value}>{children}</ShopAuthContext.Provider>
+    <ShopAuthContext.Provider value={value}>
+      {status === "unregistered" && registration ? (
+        <ShopRegistrationWizard
+          registration={registration}
+          webApp={webApp}
+          onRegistered={handleRegistered}
+        />
+      ) : (
+        children
+      )}
+    </ShopAuthContext.Provider>
   );
 }
