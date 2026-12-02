@@ -28,10 +28,12 @@ import {
   type LocationSuggestion,
 } from "@/components/location/LocationSearch";
 import {
+  shopFetchTelegramProfile,
   shopRegister,
   shopReverseGeocode,
   ShopApiError,
   type ShopCustomer,
+  type TelegramProfile,
 } from "@/lib/shop-api";
 import { haptic } from "@/lib/shop-ux";
 import { cn } from "@/lib/utils";
@@ -95,12 +97,16 @@ const STEPS: {
 type FormState = {
   fullName: string;
   username: string;
+  usernameStatus: UsernameStatus;
   phone: string;
   phoneVerified: boolean;
   address: string;
   lat: number | null;
   lon: number | null;
 };
+
+/** idle: not asked yet; none: account has no @username; error: lookup failed */
+type UsernameStatus = "idle" | "loading" | "shared" | "none" | "error";
 
 type Errors = Partial<Record<"fullName" | "username" | "phone" | "address", string>>;
 
@@ -121,13 +127,6 @@ export function normalizePhone(raw: string): string | null {
 function formatPhoneDisplay(phone: string): string {
   const m = phone.match(/^\+251(\d)(\d{2})(\d{3})(\d{3})$/);
   return m ? `+251 ${m[1]}${m[2]} ${m[3]} ${m[4]}` : phone;
-}
-
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
 function supportsContactRequest(webApp: TelegramWebApp | null): boolean {
@@ -155,8 +154,9 @@ export function ShopRegistrationWizard({
   const [direction, setDirection] = useState<1 | -1>(1);
   const [form, setForm] = useState<FormState>(() => ({
     fullName: [tgUser?.first_name, tgUser?.last_name].filter(Boolean).join(" ").trim(),
-    // Taken from the Telegram account (like the shared phone number).
-    username: (tgUser?.username ?? "").replace(/^@/, ""),
+    // Shared from the Telegram account with one tap (like the phone number).
+    username: "",
+    usernameStatus: "idle",
     phone: "",
     phoneVerified: false,
     address: "",
@@ -169,6 +169,32 @@ export function ShopRegistrationWizard({
   const [locating, setLocating] = useState(false);
   const [locationNote, setLocationNote] = useState<string | null>(null);
   const [requestingContact, setRequestingContact] = useState(false);
+  const profileRef = useRef<Promise<TelegramProfile | null> | null>(null);
+
+  // The keyboard "Register" button doesn't hand Telegram profile data to the
+  // page, so ask the bot (which reads it from Telegram) once, then cache it.
+  const loadProfile = useCallback(() => {
+    if (!profileRef.current) {
+      profileRef.current = shopFetchTelegramProfile(registration.telegramId).catch(
+        () => null,
+      );
+    }
+    return profileRef.current;
+  }, [registration.telegramId]);
+
+  // Prefill the name from Telegram when the page didn't receive it.
+  useEffect(() => {
+    if (tgUser?.first_name) return;
+    let cancelled = false;
+    void loadProfile().then((profile) => {
+      if (cancelled || !profile?.available) return;
+      const name = [profile.firstName, profile.lastName].filter(Boolean).join(" ").trim();
+      if (name) setForm((f) => (f.fullName.trim() ? f : { ...f, fullName: name }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tgUser?.first_name, loadProfile]);
   const [created, setCreated] = useState<ShopCustomer | null>(null);
   // Address text we filled in ourselves (so a new pin can replace it).
   const autoAddressRef = useRef<string>("");
@@ -254,7 +280,8 @@ export function ShopRegistrationWizard({
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const username = form.username.trim().replace(/^@/, "");
+      const username =
+        form.usernameStatus === "shared" ? form.username.trim().replace(/^@/, "") : "";
       const customer = await shopRegister({
         telegramId: registration.telegramId,
         initData: registration.initData || undefined,
@@ -297,6 +324,33 @@ export function ShopRegistrationWizard({
       if (normalized) update("phone", normalized);
     }
     goTo(step + 1);
+  }
+
+  async function handleShareUsername() {
+    if (form.usernameStatus === "loading" || form.usernameStatus === "shared") return;
+    haptic.tap();
+    const fromPage = tgUser?.username?.replace(/^@/, "");
+    if (fromPage) {
+      setForm((f) => ({ ...f, username: fromPage, usernameStatus: "shared" }));
+      haptic.notify("success");
+      return;
+    }
+    if (form.usernameStatus === "error") profileRef.current = null; // retry
+    setForm((f) => ({ ...f, usernameStatus: "loading" }));
+    const profile = await loadProfile();
+    if (!profile?.available) {
+      setForm((f) => ({ ...f, usernameStatus: "error" }));
+      haptic.notify("error");
+      return;
+    }
+    const shared = profile.username;
+    if (shared) {
+      setForm((f) => ({ ...f, username: shared, usernameStatus: "shared" }));
+      haptic.notify("success");
+    } else {
+      setForm((f) => ({ ...f, username: "", usernameStatus: "none" }));
+      haptic.notify("warning");
+    }
   }
 
   function handleShareContact() {
@@ -401,9 +455,11 @@ export function ShopRegistrationWizard({
         title: "Your details",
         lines: [
           form.fullName.trim() || "—",
-          form.username.trim()
-            ? `@${form.username.trim().replace(/^@/, "")}`
-            : "No Telegram username (optional)",
+          form.usernameStatus === "shared" && form.username
+            ? `@${form.username}`
+            : form.usernameStatus === "none"
+              ? "No Telegram username on this account"
+              : "Telegram username not shared",
         ],
       },
       {
@@ -570,42 +626,6 @@ export function ShopRegistrationWizard({
         >
           {current.key === "details" && (
             <section id="step-details" className="step-details space-y-4">
-              {tgUser && (
-                <div
-                  id="telegram-account"
-                  className="telegram-account rounded-2xl border border-border bg-card p-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-sky-600 text-[13px] font-semibold text-white">
-                      {initialsOf(
-                        [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") || "Telegram",
-                      )}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium text-foreground">
-                        {[tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") ||
-                          "Telegram user"}
-                      </p>
-                      <p className="flex items-center gap-1 truncate text-[12px] text-muted-foreground">
-                        <AtSign className="size-3 shrink-0" />
-                        {form.username ? (
-                          <span className="truncate font-medium text-sky-600">
-                            {form.username}
-                          </span>
-                        ) : (
-                          <span>No username on this Telegram account</span>
-                        )}
-                      </p>
-                    </div>
-                    <BadgeCheck className="size-5 shrink-0 text-sky-500" />
-                  </div>
-                  <p className="mt-2.5 border-t border-border pt-2 text-[11px] leading-snug text-muted-foreground">
-                    Shared automatically from your Telegram account
-                    {form.username ? " so our team can message you about orders." : "."}
-                  </p>
-                </div>
-              )}
-
               <Field
                 id="reg-full-name"
                 label="Full name"
@@ -624,6 +644,75 @@ export function ShopRegistrationWizard({
                   onKeyDown={(e) => e.key === "Enter" && handleContinue()}
                 />
               </Field>
+
+              <div id="reg-username-share" className="form-field space-y-1.5">
+                <p className="flex items-center gap-2 text-[13px] font-medium text-foreground">
+                  Telegram username
+                  <span className="text-[11px] font-normal text-muted-foreground">Optional</span>
+                </p>
+                <button
+                  id="reg-share-username"
+                  type="button"
+                  onClick={() => void handleShareUsername()}
+                  disabled={form.usernameStatus === "loading"}
+                  aria-live="polite"
+                  className={cn(
+                    "press flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition-colors",
+                    form.usernameStatus === "shared"
+                      ? "border-emerald-500/40 bg-emerald-500/5"
+                      : form.usernameStatus === "none"
+                        ? "border-border bg-muted/40"
+                        : "border-sky-500/30 bg-sky-500/5 hover:border-sky-500/60",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex size-10 shrink-0 items-center justify-center rounded-full text-white",
+                      form.usernameStatus === "shared"
+                        ? "bg-emerald-500"
+                        : form.usernameStatus === "none"
+                          ? "bg-muted-foreground/50"
+                          : "bg-gradient-to-br from-sky-400 to-sky-600",
+                    )}
+                  >
+                    {form.usernameStatus === "loading" ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : form.usernameStatus === "shared" ? (
+                      <Check className="size-5" strokeWidth={2.5} />
+                    ) : (
+                      <AtSign className="size-5" />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-semibold text-foreground">
+                      {form.usernameStatus === "shared"
+                        ? `@${form.username}`
+                        : form.usernameStatus === "none"
+                          ? "No username on your Telegram account"
+                          : form.usernameStatus === "loading"
+                            ? "Getting your username…"
+                            : "Share my Telegram username"}
+                    </span>
+                    <span className="mt-0.5 block text-[12px] text-muted-foreground">
+                      {form.usernameStatus === "shared"
+                        ? "Shared from your Telegram account"
+                        : form.usernameStatus === "none"
+                          ? "That is fine, you can continue without one."
+                          : "One tap, lets our team message you about orders"}
+                    </span>
+                  </span>
+                  {form.usernameStatus === "shared" ? (
+                    <BadgeCheck className="size-5 shrink-0 text-emerald-500" />
+                  ) : form.usernameStatus === "idle" || form.usernameStatus === "error" ? (
+                    <ArrowRight className="size-4 shrink-0 text-sky-600" />
+                  ) : null}
+                </button>
+                {form.usernameStatus === "error" && (
+                  <p className="text-[12px] text-destructive animate-in fade-in">
+                    Could not reach Telegram. Tap to try again, or continue without it.
+                  </p>
+                )}
+              </div>
             </section>
           )}
 

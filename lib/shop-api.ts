@@ -199,6 +199,21 @@ export type ShopRegistrationInput = {
   locationLon?: number;
 };
 
+export type TelegramProfile = {
+  available: boolean;
+  firstName: string | null;
+  lastName: string | null;
+  username: string | null;
+};
+
+/** Name + @username of this Telegram account, read by the bot from Telegram. */
+export async function shopFetchTelegramProfile(telegramId: number) {
+  return shopFetch<TelegramProfile>("/shop/auth/telegram-profile", {
+    method: "POST",
+    body: JSON.stringify({ telegramId }),
+  });
+}
+
 /** Mini App sign-up — creates the customer and starts a shop session. */
 export async function shopRegister(input: ShopRegistrationInput) {
   const data = await shopFetch<{
