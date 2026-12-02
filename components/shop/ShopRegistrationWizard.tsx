@@ -104,8 +104,6 @@ type FormState = {
 
 type Errors = Partial<Record<"fullName" | "username" | "phone" | "address", string>>;
 
-const USERNAME_RE = /^[a-zA-Z0-9_]{5,32}$/;
-
 /** Accepts 09…, 07…, 9…, 2519…, +2519… and other international numbers. */
 export function normalizePhone(raw: string): string | null {
   const trimmed = raw.trim();
@@ -157,7 +155,8 @@ export function ShopRegistrationWizard({
   const [direction, setDirection] = useState<1 | -1>(1);
   const [form, setForm] = useState<FormState>(() => ({
     fullName: [tgUser?.first_name, tgUser?.last_name].filter(Boolean).join(" ").trim(),
-    username: tgUser?.username ?? "",
+    // Taken from the Telegram account (like the shared phone number).
+    username: (tgUser?.username ?? "").replace(/^@/, ""),
     phone: "",
     phoneVerified: false,
     address: "",
@@ -192,10 +191,6 @@ export function ShopRegistrationWizard({
       if (key === "details") {
         if (form.fullName.trim().length < 2) {
           next.fullName = "Enter your full name (at least 2 characters).";
-        }
-        const u = form.username.trim().replace(/^@/, "");
-        if (u && !USERNAME_RE.test(u)) {
-          next.username = "Use 5–32 letters, numbers or underscores — or leave it empty.";
         }
       }
       if (key === "contact" && !normalizePhone(form.phone)) {
@@ -408,7 +403,7 @@ export function ShopRegistrationWizard({
           form.fullName.trim() || "—",
           form.username.trim()
             ? `@${form.username.trim().replace(/^@/, "")}`
-            : "No Telegram username",
+            : "No Telegram username (optional)",
         ],
       },
       {
@@ -576,22 +571,38 @@ export function ShopRegistrationWizard({
           {current.key === "details" && (
             <section id="step-details" className="step-details space-y-4">
               {tgUser && (
-                <div className="telegram-account flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-sky-600 text-[13px] font-semibold text-white">
-                    {initialsOf(
-                      [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") || "Telegram",
-                    )}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-medium text-foreground">
-                      {[tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") ||
-                        "Telegram user"}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Signing up with your Telegram account
-                    </p>
+                <div
+                  id="telegram-account"
+                  className="telegram-account rounded-2xl border border-border bg-card p-3"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-sky-600 text-[13px] font-semibold text-white">
+                      {initialsOf(
+                        [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") || "Telegram",
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-medium text-foreground">
+                        {[tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") ||
+                          "Telegram user"}
+                      </p>
+                      <p className="flex items-center gap-1 truncate text-[12px] text-muted-foreground">
+                        <AtSign className="size-3 shrink-0" />
+                        {form.username ? (
+                          <span className="truncate font-medium text-sky-600">
+                            {form.username}
+                          </span>
+                        ) : (
+                          <span>No username on this Telegram account</span>
+                        )}
+                      </p>
+                    </div>
+                    <BadgeCheck className="size-5 shrink-0 text-sky-500" />
                   </div>
-                  <BadgeCheck className="size-5 shrink-0 text-sky-500" />
+                  <p className="mt-2.5 border-t border-border pt-2 text-[11px] leading-snug text-muted-foreground">
+                    Shared automatically from your Telegram account
+                    {form.username ? " so our team can message you about orders." : "."}
+                  </p>
                 </div>
               )}
 
@@ -612,31 +623,6 @@ export function ShopRegistrationWizard({
                   className="h-12 rounded-xl text-[15px]"
                   onKeyDown={(e) => e.key === "Enter" && handleContinue()}
                 />
-              </Field>
-
-              <Field
-                id="reg-username"
-                label="Telegram username"
-                optional
-                hint="Lets our team message you about orders."
-                error={errors.username}
-              >
-                <div className="relative">
-                  <AtSign className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    id="reg-username"
-                    value={form.username.replace(/^@/, "")}
-                    onChange={(e) => update("username", e.target.value.replace(/^@/, ""))}
-                    placeholder="username"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    enterKeyHint="next"
-                    aria-invalid={Boolean(errors.username)}
-                    className="h-12 rounded-xl pl-9 text-[15px]"
-                    onKeyDown={(e) => e.key === "Enter" && handleContinue()}
-                  />
-                </div>
               </Field>
             </section>
           )}
