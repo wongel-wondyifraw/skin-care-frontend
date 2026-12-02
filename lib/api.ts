@@ -77,6 +77,8 @@ export async function apiFetch<T>(
   let res: Response;
   try {
     res = await fetch(`${API_BASE_URL}${path}`, {
+      // Always hit the server: the host adds long cache headers to API responses.
+      cache: "no-store",
       ...fetchOptions,
       credentials: "include",
       headers: {

@@ -134,6 +134,8 @@ export async function shopFetch<T>(
   };
 
   const res = await fetch(`${shopBaseUrl()}${path}`, {
+    // Never reuse a browser-cached copy (stock/products must be live).
+    cache: "no-store",
     ...options,
     headers,
   });
