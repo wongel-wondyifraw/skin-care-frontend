@@ -373,8 +373,10 @@ function ProductFormFields({
               type="number"
               min="0"
               disabled={form.hasVariants}
+              placeholder="e.g. 24"
               value={form.hasVariants ? String(variantStock) : form.stock}
               onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
+              onFocus={(e) => e.currentTarget.select()}
               className={cn("h-11 sm:h-9", form.hasVariants && "cursor-not-allowed bg-muted/50")}
             />
           </div>
@@ -429,8 +431,8 @@ function emptyVariant(variantType: VariantType = "color"): VariantFormItem {
     colorHex: "",
     image: null,
     imageFile: null,
-    priceAdjustment: "0",
-    stock: "0",
+    priceAdjustment: "",
+    stock: "",
   };
 }
 
@@ -444,11 +446,14 @@ function VariantSection({
   setForm: Dispatch<SetStateAction<ProductForm>>;
 }) {
   function setHasVariants(checked: boolean) {
-    setForm((f) => ({
-      ...f,
-      hasVariants: checked,
-      variants: checked && f.variants.length === 0 ? [emptyVariant()] : f.variants,
-    }));
+    setForm((f) => {
+      if (!checked || f.variants.length > 0) return { ...f, hasVariants: checked };
+      // Keep any stock already typed for the product: it moves to option 1.
+      const typed = parseInt(f.stock, 10);
+      const first = emptyVariant();
+      if (Number.isFinite(typed) && typed > 0) first.stock = String(typed);
+      return { ...f, hasVariants: true, variants: [first] };
+    });
   }
 
   function addVariant() {
@@ -614,19 +619,27 @@ function VariantSection({
                     />
                   </div>
                   <div className="min-w-0 space-y-1">
-                    <Label className="text-[11px] text-muted-foreground">Stock</Label>
+                    <Label className="text-[11px] text-muted-foreground">Stock (units)</Label>
                     <Input
                       type="number"
                       inputMode="numeric"
                       min="0"
-                      placeholder="0"
+                      step="1"
+                      placeholder="e.g. 24"
+                      aria-label={`Variant ${index + 1} stock`}
                       value={variant.stock}
                       onChange={(e) => updateVariant(index, { stock: e.target.value })}
+                      onFocus={(e) => e.currentTarget.select()}
                       className="h-11 sm:h-9"
                       required
                     />
                   </div>
                 </div>
+                {variant.stock.trim() !== "" && (parseInt(variant.stock, 10) || 0) <= 0 && (
+                  <p className="variant-stock-warning text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                    0 in stock: this option shows as sold out in the shop.
+                  </p>
+                )}
               </div>
             );
           })}
@@ -643,8 +656,13 @@ function VariantSection({
               <Plus className="size-3.5" />
               Add variant
             </Button>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-right text-xs text-muted-foreground">
               Total stock: <strong className="text-foreground">{totalVariantStock}</strong> units
+              {totalVariantStock < 6 && (
+                <span className="block text-[11px] text-amber-600 dark:text-amber-400">
+                  Customers need 6+ units to order
+                </span>
+              )}
             </p>
           </div>
         </div>

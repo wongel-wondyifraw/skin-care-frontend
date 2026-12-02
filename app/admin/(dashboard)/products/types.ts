@@ -65,6 +65,8 @@ export type VariantFormItem = {
   imageFile: File | null;
   priceAdjustment: string;
   stock: string;
+  /** Stock when the edit form opened — the server applies only the change. */
+  stockBase?: number;
 };
 
 export type ProductForm = {
@@ -76,6 +78,8 @@ export type ProductForm = {
   categoryId: string;
   skinTypeIds: string[];
   stock: string;
+  /** Stock when the edit form opened (products without variants). */
+  stockBase?: number;
   price: string;
   hasVariants: boolean;
   variants: VariantFormItem[];
@@ -91,7 +95,7 @@ export function emptyForm(): ProductForm {
     description: "",
     categoryId: "",
     skinTypeIds: [],
-    stock: "0",
+    stock: "",
     price: "",
     hasVariants: false,
     variants: [],

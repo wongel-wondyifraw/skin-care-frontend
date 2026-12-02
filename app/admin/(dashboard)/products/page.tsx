@@ -447,6 +447,7 @@ function ProductsPageContent() {
         brand: prod.brand ?? "",
         description: prod.description ?? "",
         stock: String(prod.stock),
+        stockBase: Number(prod.stock) || 0,
         price: String(prod.price ?? ""),
         categoryId: prod.categoryId || categories[0]?.id || "",
         skinTypeIds: skinIds,
@@ -460,6 +461,7 @@ function ProductsPageContent() {
           imageFile: null,
           priceAdjustment: String(v.priceAdjustment ?? 0),
           stock: String(v.stock ?? 0),
+          stockBase: Number(v.stock) || 0,
         })),
       });
       setEditImageFile(null);
@@ -533,6 +535,9 @@ function ProductsPageContent() {
             }
             return {
               id: v.id,
+              // Existing options send the value the form opened with, so the
+              // server applies only this edit (orders in between are kept).
+              ...(v.id && v.stockBase !== undefined ? { stockBase: v.stockBase } : {}),
               label: v.label.trim(),
               variantType: v.variantType,
               colorHex: v.colorHex ? v.colorHex.trim() : null,
@@ -557,6 +562,9 @@ function ProductsPageContent() {
           stock: editForm.hasVariants
             ? undefined
             : parseInt(editForm.stock, 10) || 0,
+          ...(!editForm.hasVariants && !editTarget.hasVariants && editForm.stockBase !== undefined
+            ? { stockBase: editForm.stockBase }
+            : {}),
           price: parseFloat(editForm.price) || 0,
           categoryId: editForm.categoryId || undefined,
           isSkincare: editForm.isSkincare,
