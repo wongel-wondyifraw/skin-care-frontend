@@ -23,7 +23,8 @@ import { ShopBackLink } from "@/components/shop/ShopBackLink";
 import { ShopProductDescription } from "@/components/shop/ShopProductDescription";
 import { ShopVariantQuantityPicker } from "@/components/shop/ShopVariantQuantityPicker";
 import { ShopProductImage } from "@/components/shop/ShopProductImage";
-import { shopFetchCached, ShopApiError } from "@/lib/shop-api";
+import { shopFetchCached, ShopApiError, isShopConnectionError } from "@/lib/shop-api";
+import { useServiceRecoveryKey } from "@/components/ServiceStatusBanner";
 import { activeDiscountPercent, shopSalePrice } from "@/lib/shop-pricing";
 import { flyImageToCart } from "@/lib/fly-to-cart";
 import { formatMoney } from "@/lib/format";
@@ -56,6 +57,7 @@ export default function ShopProductDetailPage() {
   const router = useRouter();
   const id = typeof params.id === "string" ? params.id : "";
   const { status, error: authError, retry } = useShopAuth();
+  const recoveryKey = useServiceRecoveryKey();
   const { addItem } = useShopCart();
   const [product, setProduct] = useState<ShopProduct | null>(null);
   /** Option whose photo / price is being previewed. */
@@ -76,6 +78,7 @@ export default function ShopProductDetailPage() {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    let waiting = false;
     (async () => {
       try {
         const data = await shopFetchCached<ShopProduct>(`/shop/products/${id}`, 45_000);
@@ -95,17 +98,21 @@ export default function ShopProductDetailPage() {
         );
         setQuantity(SHOP_MOQ);
       } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof ShopApiError ? err.message : "Failed to load product.");
+        if (cancelled) return;
+        if (isShopConnectionError(err)) {
+          // Keep the skeleton; the status banner reloads this on reconnect.
+          waiting = true;
+          return;
         }
+        setError(err instanceof ShopApiError ? err.message : "Failed to load product.");
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && !waiting) setLoading(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [status, id, reloadKey]);
+  }, [status, id, reloadKey, recoveryKey]);
 
   const gallery = useMemo(() => (product ? buildGallery(product) : []), [product]);
   const variants = useMemo(() => product?.variants ?? [], [product]);

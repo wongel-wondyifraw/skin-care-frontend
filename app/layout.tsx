@@ -3,6 +3,7 @@ import Script from "next/script";
 import { Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/ToastProvider";
+import { ServiceStatusBanner } from "@/components/ServiceStatusBanner";
 
 const sourceSerif = Source_Serif_4({
   subsets: ["latin"],
@@ -35,7 +36,10 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full flex flex-col antialiased">
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          {children}
+          <ServiceStatusBanner />
+        </ToastProvider>
       </body>
     </html>
   );

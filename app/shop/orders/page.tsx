@@ -29,7 +29,9 @@ import {
   type ShopOrder,
   type ShopOrderStatus,
   type PaymentInfo,
+  isShopConnectionError,
 } from "@/lib/shop-api";
+import { useServiceRecoveryKey } from "@/components/ServiceStatusBanner";
 
 const FILTERS: { value: ShopOrderStatus | "all"; label: string }[] = [
   { value: "all", label: "All" },
@@ -102,6 +104,7 @@ function formatExpected(value?: string | null) {
 
 export default function ShopOrdersPage() {
   const { status, error: authError, retry } = useShopAuth();
+  const recoveryKey = useServiceRecoveryKey();
   const [orders, setOrders] = useState<ShopOrder[]>([]);
   const [filter, setFilter] = useState<ShopOrderStatus | "all">("all");
   const [loading, setLoading] = useState(true);
@@ -134,6 +137,7 @@ export default function ShopOrdersPage() {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    let waiting = false;
     (async () => {
       try {
         const data = await shopFetchOrders({
@@ -143,21 +147,25 @@ export default function ShopOrdersPage() {
         });
         if (!cancelled) setOrders(data.items);
       } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof ShopApiError
-              ? err.message
-              : "Failed to load your orders.",
-          );
+        if (cancelled) return;
+        if (isShopConnectionError(err)) {
+          // Keep the skeleton; the status banner reloads this on reconnect.
+          waiting = true;
+          return;
         }
+        setError(
+          err instanceof ShopApiError
+            ? err.message
+            : "Failed to load your orders.",
+        );
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && !waiting) setLoading(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [status, filter]);
+  }, [status, filter, recoveryKey]);
 
   async function handleCancel(order: ShopOrder) {
     const cancellable = ["pending", "awaiting_payment", "payment_submitted"];

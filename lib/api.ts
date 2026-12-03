@@ -2,6 +2,12 @@ import { ApiError, isAbortError, isNetworkError, sanitizeErrorMessage } from "@/
 import { getToast } from "@/components/ToastProvider";
 import { notifyNetworkLoss } from "@/components/NetworkProvider";
 import { clearAdminSession } from "@/lib/session";
+import {
+  classifyFailure,
+  connectionErrorMessage,
+  reportServiceIssue,
+  reportServiceOk,
+} from "@/lib/service-status";
 
 export function resolveApiBaseUrl(
   raw = process.env.NEXT_PUBLIC_API_BASE_URL,
@@ -63,13 +69,9 @@ export async function apiFetch<T>(
     toastOnError ?? (method !== "GET" && method !== "HEAD");
 
   if (typeof navigator !== "undefined" && !navigator.onLine) {
-    const err = new ApiError(
-      "Connection lost. Trying to reconnect…",
-      0,
-      "NETWORK",
-    );
+    reportServiceIssue("offline");
     notifyNetworkLoss();
-    throw err;
+    throw new ApiError(connectionErrorMessage("offline"), 0, "NETWORK");
   }
 
   const token = typeof window !== "undefined" ? localStorage.getItem("adminToken") : null;
@@ -93,18 +95,25 @@ export async function apiFetch<T>(
         ? cause
         : new DOMException("Aborted", "AbortError");
     }
-    const err = new ApiError(
-      "Connection lost. Trying to reconnect…",
-      0,
-      "NETWORK",
-    );
+    // Never show raw "Failed to fetch": the global status banner explains
+    // the problem and retries; callers get a clear, short message.
+    const issue = classifyFailure(0) ?? "unreachable";
+    reportServiceIssue(issue);
     notifyNetworkLoss();
-    // Never toast raw "Failed to fetch" — reconnecting UI handles this.
-    if (shouldToast && !isNetworkError(cause) && !isNetworkError(err)) {
-      getToast()?.error(err);
+    if (shouldToast && !isNetworkError(cause)) {
+      getToast()?.error(new ApiError(connectionErrorMessage(issue), 0, "NETWORK"));
     }
-    throw err;
+    throw new ApiError(connectionErrorMessage(issue), 0, "NETWORK");
   }
+
+  const outage = classifyFailure(res.status);
+  if (outage) {
+    // Server reachable but unable to serve (database full, app restarting).
+    reportServiceIssue(outage);
+    notifyNetworkLoss();
+    throw new ApiError(connectionErrorMessage(outage), res.status, "NETWORK");
+  }
+  reportServiceOk();
 
   if (!res.ok) {
     if (res.status === 401) {

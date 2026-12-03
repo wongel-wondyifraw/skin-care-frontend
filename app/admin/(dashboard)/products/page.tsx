@@ -172,8 +172,8 @@ function ProductsPageContent() {
       } catch (err: unknown) {
         if (controller.signal.aborted || isAbortError(err)) return;
         if (isNetworkError(err)) {
+          // The global status banner explains it and reloads on reconnect.
           reportNetworkError(err);
-          setFetchError("Unable to connect to the server. Please check your network or API connection.");
           return;
         }
         setFetchError(err instanceof Error ? err.message : "Failed to load products.");

@@ -1,4 +1,10 @@
 import { resolveApiBaseUrl } from "@/lib/api";
+import {
+  classifyFailure,
+  connectionErrorMessage,
+  reportServiceIssue,
+  reportServiceOk,
+} from "@/lib/service-status";
 
 const SHOP_TOKEN_KEY = "shopCustomerToken";
 
@@ -85,6 +91,16 @@ export class ShopApiError extends Error {
     this.name = "ShopApiError";
     this.status = status;
   }
+
+  /** Offline / server down / database busy: the status banner handles it. */
+  get isConnectionIssue(): boolean {
+    return this.status === 0 || classifyFailure(this.status) !== null;
+  }
+}
+
+/** True when an error is a connection problem rather than a real API answer. */
+export function isShopConnectionError(error: unknown): boolean {
+  return error instanceof ShopApiError && error.isConnectionIssue;
 }
 
 type CacheEntry = {
@@ -133,12 +149,28 @@ export async function shopFetch<T>(
     ...(options.headers ?? {}),
   };
 
-  const res = await fetch(`${shopBaseUrl()}${path}`, {
-    // Never reuse a browser-cached copy (stock/products must be live).
-    cache: "no-store",
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${shopBaseUrl()}${path}`, {
+      // Never reuse a browser-cached copy (stock/products must be live).
+      cache: "no-store",
+      ...options,
+      headers,
+    });
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
+    // Never surface "Failed to fetch": show the status banner instead.
+    const issue = classifyFailure(0) ?? "unreachable";
+    reportServiceIssue(issue);
+    throw new ShopApiError(connectionErrorMessage(issue), 0);
+  }
+
+  const outage = classifyFailure(res.status);
+  if (outage) {
+    reportServiceIssue(outage);
+    throw new ShopApiError(connectionErrorMessage(outage), res.status);
+  }
+  reportServiceOk();
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -371,13 +403,26 @@ export async function shopUploadReceipt(file: File): Promise<string> {
   const formData = new FormData();
   formData.append("file", file);
 
-  const res = await fetch(`${shopBaseUrl()}/shop/upload-receipt`, {
-    method: "POST",
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: formData,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${shopBaseUrl()}/shop/upload-receipt`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+    });
+  } catch {
+    const issue = classifyFailure(0) ?? "unreachable";
+    reportServiceIssue(issue);
+    throw new ShopApiError(connectionErrorMessage(issue), 0);
+  }
+
+  const outage = classifyFailure(res.status);
+  if (outage) {
+    reportServiceIssue(outage);
+    throw new ShopApiError(connectionErrorMessage(outage), res.status);
+  }
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

@@ -10,7 +10,8 @@ import { useShopCart } from "@/components/shop/ShopCartProvider";
 import { ShopProductFilters } from "@/components/shop/ShopProductFilters";
 import { ShopTrendingBanner } from "@/components/shop/ShopTrendingBanner";
 import { ShopProductTile, type ShopProduct } from "@/components/shop/ShopProductTile";
-import { shopFetchCached, ShopApiError } from "@/lib/shop-api";
+import { shopFetchCached, ShopApiError, isShopConnectionError } from "@/lib/shop-api";
+import { useServiceRecoveryKey } from "@/components/ServiceStatusBanner";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import type { PaginatedResponse } from "@/lib/types/pagination";
 
@@ -19,6 +20,7 @@ type RefItem = { id: string; name: string };
 export default function ShopCatalogPage() {
   const router = useRouter();
   const { status, error: authError, retry } = useShopAuth();
+  const recoveryKey = useServiceRecoveryKey();
   const { addItem } = useShopCart();
   const [products, setProducts] = useState<ShopProduct[]>([]);
   const [trendingPool, setTrendingPool] = useState<ShopProduct[]>([]);
@@ -81,6 +83,7 @@ export default function ShopCatalogPage() {
     if (filterCategory) params.set("categoryId", filterCategory);
     if (filterSkinType) params.set("skinTypeId", filterSkinType);
 
+    let waiting = false;
     (async () => {
       try {
         const data = await shopFetchCached<PaginatedResponse<ShopProduct>>(
@@ -92,20 +95,25 @@ export default function ShopCatalogPage() {
         setTotal(data.total);
       } catch (err) {
         if (cancelled) return;
+        if (isShopConnectionError(err)) {
+          // Keep the skeleton; the status banner reloads this on reconnect.
+          waiting = true;
+          return;
+        }
         setFetchError(
           err instanceof ShopApiError
             ? err.message
             : "Failed to load products.",
         );
       } finally {
-        if (!cancelled) setListLoading(false);
+        if (!cancelled && !waiting) setListLoading(false);
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [status, page, search, filterCategory, filterSkinType]);
+  }, [status, page, search, filterCategory, filterSkinType, recoveryKey]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   useEffect(() => {

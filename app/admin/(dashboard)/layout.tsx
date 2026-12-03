@@ -11,7 +11,6 @@ import { isNetworkError } from "@/lib/errors";
 import { clearAdminSession } from "@/lib/session";
 import { NetworkProvider, useNetwork } from "@/components/NetworkProvider";
 import { Skeleton } from "@/components/ui/skeleton";
-import { WifiOff } from "lucide-react";
 
 export default function DashboardLayout({
   children,
@@ -27,10 +26,9 @@ export default function DashboardLayout({
 
 function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { reconnectKey, offline, reportNetworkError } = useNetwork();
+  const { reconnectKey, reportNetworkError } = useNetwork();
   const [adminName, setAdminName] = useState("");
   const [ready, setReady] = useState(false);
-  const [authOffline, setAuthOffline] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -42,13 +40,11 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
         );
         if (cancelled) return;
         setAdminName(data.name);
-        setAuthOffline(false);
         setReady(true);
       } catch (err) {
         if (cancelled) return;
         if (isNetworkError(err)) {
           reportNetworkError(err);
-          setAuthOffline(true);
           return;
         }
         clearAdminSession();
@@ -88,12 +84,6 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
             <Skeleton className="size-8 rounded-full" />
           </div>
           <div className="p-6 space-y-4">
-            {(authOffline || offline) && (
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <WifiOff className="size-4 animate-pulse" />
-                <p className="text-sm font-medium">Connection lost. Trying to reconnect…</p>
-              </div>
-            )}
             <Skeleton className="h-7 w-48" />
             <Skeleton className="h-4 w-64" />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-2">

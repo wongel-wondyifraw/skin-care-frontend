@@ -10,8 +10,9 @@ const SAFE_BY_STATUS: Record<number, string> = {
   422: "Some of the submitted data is invalid.",
   429: "Too many requests. Please wait a moment and try again.",
   500: "Something went wrong on our side. Please try again later.",
-  502: "The server is temporarily unavailable. Please try again later.",
-  503: "The service is temporarily unavailable. Please try again later.",
+  502: "The server is restarting. Please try again in a moment.",
+  503: "The server is busy right now. Please try again in a moment.",
+  504: "The server took too long to answer. Please try again in a moment.",
 };
 
 const SENSITIVE =
@@ -42,6 +43,10 @@ export function isNetworkError(error: unknown): boolean {
   if (error instanceof ApiError) {
     return error.status === 0 || error.code === "NETWORK";
   }
+  if (error && typeof error === "object" && "status" in error) {
+    const status = Number((error as { status: unknown }).status);
+    if (status === 0 || status === 502 || status === 503 || status === 504) return true;
+  }
   if (error instanceof Error) {
     const msg = error.message.toLowerCase();
     return (
@@ -60,7 +65,7 @@ export function sanitizeErrorMessage(
   status?: number,
 ): string {
   if (status === 0 || isNetworkError(raw)) {
-    return "Connection lost. Trying to reconnect…";
+    return "Can't reach the server right now. Please try again in a moment.";
   }
 
   const fallback =

@@ -5,6 +5,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { API_BASE_URL, invalidateApiCache } from "@/lib/api";
 import { sanitizeErrorMessage } from "@/lib/errors";
+import {
+  classifyFailure,
+  connectionErrorMessage,
+  reportServiceIssue,
+  reportServiceOk,
+} from "@/lib/service-status";
 import { safeAdminReturnPath } from "@/lib/session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,12 +41,32 @@ export default function LoginForm() {
 
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-        credentials: "include",
-      });
+      let res: Response;
+      try {
+        res = await fetch(`${API_BASE_URL}/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+          credentials: "include",
+          cache: "no-store",
+        });
+      } catch {
+        // Server unreachable: the status banner explains and keeps retrying.
+        const issue = classifyFailure(0) ?? "unreachable";
+        reportServiceIssue(issue);
+        setError(connectionErrorMessage(issue));
+        setLoading(false);
+        return;
+      }
+
+      const outage = classifyFailure(res.status);
+      if (outage) {
+        reportServiceIssue(outage);
+        setError(connectionErrorMessage(outage));
+        setLoading(false);
+        return;
+      }
+      reportServiceOk();
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));

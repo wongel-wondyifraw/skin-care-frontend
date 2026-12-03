@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -17,7 +18,9 @@ import {
   shopLoginWithTelegramId,
   type ShopCustomer,
   ShopApiError,
+  isShopConnectionError,
 } from "@/lib/shop-api";
+import { onServiceRecovered } from "@/lib/service-status";
 
 export type TelegramWebAppUser = {
   id: number;
@@ -295,6 +298,18 @@ export function ShopAuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [webApp, setWebApp] = useState<TelegramWebApp | null>(null);
   const [attempt, setAttempt] = useState(0);
+  /** Sign-in is paused until the status banner reports the API is back. */
+  const waitingForConnection = useRef(false);
+
+  useEffect(
+    () =>
+      onServiceRecovered(() => {
+        if (!waitingForConnection.current) return;
+        waitingForConnection.current = false;
+        setAttempt((n) => n + 1);
+      }),
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -310,6 +325,13 @@ export function ShopAuthProvider({ children }: { children: ReactNode }) {
         setStatus("ready");
       } catch (err) {
         if (cancelled) return;
+        if (isShopConnectionError(err)) {
+          // Not a sign-in problem: keep the loading screen while the global
+          // banner shows "reconnecting", then sign in again automatically.
+          waitingForConnection.current = true;
+          setWebApp(window.Telegram?.WebApp ?? null);
+          return;
+        }
         clearShopToken();
         setCustomer(null);
         if (err instanceof NotRegisteredError) {
