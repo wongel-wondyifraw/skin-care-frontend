@@ -30,6 +30,8 @@ const RECOVERED_VISIBLE_MS = 2_500;
 
 let state: ServiceStatus = IDLE;
 let attempt = 0;
+/** When the last recovery happened: a quick relapse keeps the longer back-off. */
+let lastRecoveredAt = 0;
 let checkTimer: ReturnType<typeof setTimeout> | null = null;
 let recoveredTimer: ReturnType<typeof setTimeout> | null = null;
 let windowListenersBound = false;
@@ -96,7 +98,10 @@ export function reportServiceIssue(issue: ServiceIssue) {
     if (state.issue !== nextIssue) emit({ ...state, issue: nextIssue, recovered: false });
     return;
   }
-  attempt = 0;
+  // If it broke again right after recovering, don't restart at 3s:
+  // that would loop "Back online" -> reload -> fail every few seconds.
+  if (Date.now() - lastRecoveredAt > 15_000) attempt = 0;
+  else attempt = Math.min(attempt + 1, RETRY_DELAYS_MS.length - 1);
   scheduleCheck(nextIssue);
 }
 
@@ -154,7 +159,7 @@ async function runCheck() {
 function recover() {
   if (checkTimer) clearTimeout(checkTimer);
   checkTimer = null;
-  attempt = 0;
+  lastRecoveredAt = Date.now();
   emit({ issue: null, recovered: true, nextCheckAt: null, checking: false });
   for (const l of recoveryListeners) {
     try {
@@ -194,7 +199,7 @@ export const SERVICE_ISSUE_COPY: Record<
   },
   busy: {
     title: "The server is busy",
-    detail: "Too many requests right now. Retrying automatically.",
+    detail: "It's temporarily unavailable. Retrying automatically.",
   },
 };
 
